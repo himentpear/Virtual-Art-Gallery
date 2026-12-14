@@ -1,4 +1,5 @@
 import { DurableObject } from 'cloudflare:workers'
+import { MeadowStore } from './MeadowStore'
 
 export type WardrobeSnapshot = Record<string, string | number | boolean | null>
 
@@ -43,6 +44,13 @@ type ClientMessage =
     }
 
 export class GalleryRoomDO extends DurableObject<Env> {
+  private meadow?: MeadowStore
+
+  async field(owner: string, page: number, action: string, name: string, seed: number, x: number, y: number) {
+    this.meadow ??= new MeadowStore(this.ctx.storage.sql)
+    return this.meadow.visit(owner, page, action, name, seed, x, y)
+  }
+
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
     ctx.blockConcurrencyWhile(async () => {

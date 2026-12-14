@@ -7,6 +7,7 @@ import type {
 } from '../types'
 
 export interface HudCallbacks {
+  onInteract: () => void
   onToggleWardrobe: () => void
   onOpenRegistration: () => void
   onOpenPrologue: () => void
@@ -71,7 +72,7 @@ export class GalleryHud {
 
       <nav class="wing-nav" aria-label="展厅长廊分区与运镜">
         <button class="wing-pill" data-action="wing-entrance">种子大厅</button>
-        <button class="wing-pill" data-action="wing-west">机械苗圃</button>
+        <button class="wing-pill" data-action="wing-west">第一章 · 认领一颗种子</button>
         <button class="wing-pill active" data-action="wing-center">修剪实验室</button>
         <button class="wing-pill" data-action="wing-east">影子温室</button>
         <span class="wing-divider"></span>
@@ -84,9 +85,9 @@ export class GalleryHud {
         <span class="top-prompt-ornament" aria-hidden="true"></span>
       </div>
 
-      <div class="world-prompt hidden" data-role="prompt-pill">
+      <button class="world-prompt hidden" data-action="interact" data-role="prompt-pill">
         <span class="prompt-key">E</span>
-      </div>
+      </button>
 
       <div class="prologue-modal hidden" data-role="prologue-modal"></div>
 
@@ -134,6 +135,7 @@ export class GalleryHud {
       const btn = (e.target as HTMLElement).closest<HTMLElement>('[data-action]')
       if (!btn) return
       const act = btn.dataset.action
+      if (act === 'interact') return this.callbacks.onInteract()
       if (act === 'toggle-wardrobe') this.callbacks.onToggleWardrobe()
       else if (act === 'open-register') this.callbacks.onOpenRegistration()
       else if (act === 'open-prologue') this.callbacks.onOpenPrologue()

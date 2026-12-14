@@ -4,6 +4,21 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url)
 
+    if (url.pathname === '/api/field') {
+      const bad = () => Response.json({ error: '无效的田野请求' }, { status: 400 })
+      if (request.method !== 'POST' || request.headers.get('Content-Type') !== 'application/json') return bad()
+      const owner = request.headers.get('X-Seed-Wallet') ?? ''
+      if (!/^[0-9a-f-]{36}$/.test(owner) || Number(request.headers.get('Content-Length')) > 1024) return bad()
+      const data = await request.json<Record<string, unknown>>().catch(() => null)
+      if (!data || typeof data.action !== 'string' || !['claim', 'plant', 'view'].includes(data.action)) return bad()
+      const name = typeof data.name === 'string' ? data.name.trim().slice(0, 16) : ''
+      const x = Number(data.x ?? 0), y = Number(data.y ?? 0), seed = Number(data.seed ?? 0), page = Number(data.page ?? 0)
+      if (![x,y,seed,page].every(Number.isSafeInteger) || page < 0) return bad()
+      const room = env.GALLERY_ROOM.getByName('main-hall-1')
+      const result = await room.field(owner, page, data.action, name || '匿名旅人', seed, x, y)
+      return Response.json(result, { status: 'error' in result ? 409 : 200, headers: { 'Cache-Control': 'no-store' } })
+    }
+
     if (url.pathname === '/api/health') {
       return Response.json({
         ok: true,

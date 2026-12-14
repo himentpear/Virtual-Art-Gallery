@@ -89,7 +89,7 @@ export interface RegistrationCallbacks {
   onWardrobeChange: (next: WardrobeSelection) => Promise<void>
   onPreviewAction: (clipId: 'idle' | 'walk' | 'run' | 'jump') => void
   onFlipFacing: () => void
-  onComplete: (profile: VisitorProfile) => void
+  onComplete: (profile: VisitorProfile, visitNursery: boolean) => void
 }
 
 export class RegistrationOverlay {
@@ -204,7 +204,13 @@ export class RegistrationOverlay {
             <span class="plaque-acc-summary" data-role="center-accessories"></span>
           </div>
 
-          <div class="reg-character-window" aria-hidden="true"></div>
+          <div class="reg-character-window">
+            <button class="reg-nursery" data-action="visit-nursery">
+              <small>第一章　/　夏末田野</small>
+              <strong>认领一颗种子</strong>
+              <span>签发通行证并前往　›</span>
+            </button>
+          </div>
 
           <div class="reg-preview-dock">
             <button type="button" class="reg-dock-btn" data-clip="idle">待机</button>
@@ -378,13 +384,13 @@ export class RegistrationOverlay {
         this.profile.name = picked
         this.nameInputEl.value = picked
         this.syncProfileUi()
-      } else if (action === 'submit-reg') {
-        this.submitRegistration()
+      } else if (action === 'submit-reg' || action === 'visit-nursery') {
+        this.submitRegistration(action === 'visit-nursery')
       }
     })
   }
 
-  private submitRegistration(): void {
+  private submitRegistration(visitNursery: boolean): void {
     const cleanName = this.profile.name.trim() || RANDOM_NAMES[0]
     const completed: VisitorProfile = {
       ...this.profile,
@@ -395,7 +401,7 @@ export class RegistrationOverlay {
     this.profile = completed
     this.nameInputEl.value = cleanName
     saveVisitorProfile(completed)
-    this.callbacks.onComplete(structuredClone(completed))
+    this.callbacks.onComplete(structuredClone(completed), visitNursery)
   }
 
   private async applyWardrobe(next: WardrobeSelection): Promise<void> {

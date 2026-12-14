@@ -17,6 +17,8 @@ import type {
   LightingPresetId,
 } from '../types'
 import type { GeneratedArtworks } from './Artworks'
+import { FieldScene } from '../nursery/FieldScene'
+import { ROAD_TOP, WALK_BOTTOM } from '../nursery/fieldTypes'
 import {
   bayer4,
   createLinearTexture,
@@ -35,11 +37,10 @@ import {
 export const WORLD_WIDTH = 2560
 export const SCENE_WIDTH = 640
 export const SCENE_HEIGHT = 360
-export const FLOOR_HORIZON_Y = 272
+export const FLOOR_HORIZON_Y = ROAD_TOP
 export const WALK_MIN_X = 52
 export const WALK_MAX_X = 2508
-export const WALK_MIN_Y = 280
-export const WALK_MAX_Y = 344
+export const WALK_MAX_Y = WALK_BOTTOM
 
 const WING_OFFSETS: Record<CorridorWingId, number> = {
   entrance: 0,
@@ -139,19 +140,7 @@ export const GALLERY_HOTSPOTS: Hotspot[] = [
     wing: 'entrance',
   },
 
-  // West Wing (x = 640..1280)
-  {
-    id: 'west_bench',
-    label: '西翼观展长椅',
-    promptText: '[E] 静坐观展',
-    x: 960,
-    y: 320,
-    radius: 38,
-    hintY: 284,
-    wing: 'west',
-  },
-
-  // Central Grand Hall (x = 1280..1920)
+  // Central Grand Hall
   {
     id: 'left_bench',
     label: '中庭西侧长椅',
@@ -225,7 +214,6 @@ interface BenchObstacle {
 }
 
 export const BENCH_OBSTACLES: BenchObstacle[] = [
-  { minX: 918, maxX: 1002, minY: 313, maxY: 325 },
   { minX: 1396, maxX: 1480, minY: 313, maxY: 325 },
   { minX: 1720, maxX: 1804, minY: 313, maxY: 325 },
   { minX: 2198, maxX: 2282, minY: 313, maxY: 325 },
@@ -368,6 +356,7 @@ export class GalleryScene {
   private waterfallAnimGfx = new Graphics()
   private starAnimGfx = new Graphics()
   private westAnimGfx = new Graphics()
+  readonly field = new FieldScene()
   private eastAnimGfx = new Graphics()
 
   private backSkylightRays: Sprite[] = []
@@ -492,8 +481,10 @@ export class GalleryScene {
       this.regBackdropLayer,
       this.floorLayer,
       this.prologueLayer,
+      this.field.sprite,
       this.backParticleLayer,
       this.depthSortedLayer,
+      this.field.foreground,
       this.midVolumetricLightingLayer,
       this.frontParticleLayer,
       this.frontColorGradeLayer,
@@ -2896,7 +2887,6 @@ export class GalleryScene {
       benchMaskGfx.rect(left + 99, top + localFloorY - 12, 5, 13).fill(0xffffff)
     }
 
-    drawBenchOnRug(960, 320, 0)
     drawBenchOnRug(1438, 320, -12)
     drawBenchOnRug(1762, 320, 12)
     drawBenchOnRug(2240, 320, 0)
@@ -4074,7 +4064,8 @@ export class GalleryScene {
 
         rawX = hero.x + this.lookAheadX + this.manualPanX
         rawY = 180 + (hero.floorY - 306) * 0.22 - hero.jumpZ * 0.16
-        rawZoom = this.userZoom * (hero.isRunning ? 0.97 : 1.0)
+        rawZoom = Math.max(.95, this.userZoom * (hero.isRunning ? 0.97 : 1.0) * (1 + .16 * this.field.zoom))
+        rawY += this.field.zoom * 41
       }
     } else {
       rawX = this.focusX
@@ -4295,6 +4286,21 @@ export class GalleryScene {
       }
       this.drawPrologueTreeAnimation(this.prologueElapsedSec, this.timeSec)
     }
+
+    this.field.update(this.cameraX, hero, mode === 'explore' && this.cameraY < 280, this.patrolActive, dt)
+    const inside = 1 - this.field.amount
+    this.midVolumetricLightingLayer.alpha *= inside
+    this.frontColorGradeLayer.alpha = inside
+    this.postLayer.alpha = inside
+    this.foregroundParallaxLayer.alpha = inside
+    this.backParticleLayer.alpha = inside
+    this.frontParticleLayer.alpha = inside
+    this.entranceGateContainer.alpha *= inside
+    this.entranceStanchionSprite.alpha *= inside
+    for (const child of this.depthSortedLayer.children) {
+      if (child instanceof Sprite && child.x >= 1396) child.alpha = inside
+    }
+    if (inside === 0) return
 
     // 6. Update Tilt-Shift DoF RenderTexture (~30fps)
     if (this.timeSec - this.lastDofUpdate >= 1 / 30) {

@@ -364,12 +364,16 @@ kbd {
 
 /* Floating World Prompt (Standalone Pixel [E] Keycap) */
 .world-prompt {
+  padding: 0;
+  background: none;
+  border: none;
+  cursor: pointer;
   position: fixed;
   transform: translate(-50%, -100%);
   display: flex;
   align-items: center;
   justify-content: center;
-  pointer-events: none;
+  pointer-events: auto;
   z-index: 25;
 }
 .world-prompt.hidden {
@@ -1234,6 +1238,29 @@ textarea {
   flex: 1;
   width: 100%;
   pointer-events: none;
+  text-align: center;
+}
+.reg-nursery {
+  pointer-events: auto;
+  cursor: pointer;
+  display: inline-grid;
+  gap: 7px;
+  margin-top: clamp(12px, 5vh, 66px);
+  padding: 12px 32px;
+  font: 14px var(--font-pixel-ui);
+  color: #ffebbc;
+  text-shadow: 0 2px 3px #021321;
+  background: linear-gradient(90deg, transparent, #04152cce 20% 80%, transparent);
+  border: 0;
+  border-image: linear-gradient(90deg, transparent, #e9c781, transparent) 1;
+  border-block: 1px solid;
+}
+.reg-nursery strong { font-weight: normal; font-size: clamp(17px, 1.8vw, 29px); letter-spacing: .1em }
+.reg-nursery small { color: #99f8da; letter-spacing: .08em }
+.reg-nursery span { font-size: 12px }
+.reg-nursery:hover, .reg-nursery:focus-visible { color: white; filter: drop-shadow(0 0 8px #ffc26177) }
+@media (max-height: 600px) {
+  .reg-nursery { margin-top: 4px; padding: 5px; gap: 3px }
 }
 
 .reg-preview-dock {
@@ -1518,6 +1545,14 @@ textarea {
 }
 
 @media (max-width: 900px) {
+  .hud-overlay .wing-nav, .hud-topbar { overflow-x: auto; white-space: nowrap; right: 10px; left: 10px }
+  .hud-overlay .hud-bottombar, .hud-brand, .hud-actions .state-chip { display: none }
+  .hud-actions { flex-wrap: nowrap }
+  .wing-pill, .hud-actions > * { flex-shrink: 0 }
+  #app:has(.registration-overlay:not(.hidden):not(.fading-out)) .stage-wrap {
+    align-items: start;
+    padding-top: 195px;
+  }
   .registration-overlay {
     padding: 10px;
     overflow-y: auto;
@@ -1525,9 +1560,15 @@ textarea {
   }
   .reg-stage-grid {
     grid-template-columns: 1fr;
+    grid-template-rows: auto minmax(390px, 55vh) minmax(390px, 55vh);
+    flex: none;
   }
+  .reg-center { order: -2 }
+  .reg-right { order: -1 }
+  .reg-step-pill { display: none }
+  .reg-nursery { margin-top: 6px }
   .reg-character-window {
-    min-height: 220px;
+    min-height: calc(74px + 49vw);
   }
 }
 

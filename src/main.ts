@@ -12,6 +12,8 @@ import {
 import { HeroController } from './character/HeroController'
 import { InteractionManager } from './interaction/InteractionManager'
 import { GalleryHud } from './ui/GalleryHud'
+import { Chapter } from './nursery/Chapter'
+import { BOOTH, PATH_Y } from './nursery/fieldTypes'
 import { WardrobePanel } from './ui/WardrobePanel'
 import { loadVisitorProfile, RegistrationOverlay } from './ui/RegistrationOverlay'
 import type { ActiveMode, CorridorWingId, Hotspot, VisitorProfile } from './types'
@@ -123,13 +125,13 @@ async function main() {
     if (mode !== 'explore') setMode('explore')
     gallery.stopPatrol()
     gallery.resetManualPan()
-    const targetX = WING_CENTERS[wing]
+    const targetX = wing === 'west' ? BOOTH : WING_CENTERS[wing]
     hero.facing = targetX >= hero.x ? 'right' : 'left'
     hero.actor.setFacing(hero.facing)
-    hero.sitAt(targetX, 306, hero.facing)
+    hero.sitAt(targetX, wing === 'west' ? PATH_Y : 306, hero.facing)
     const wingNames: Record<CorridorWingId, string> = {
       entrance: '种子大厅',
-      west: '机械苗圃',
+      west: '认领一颗种子',
       center: '修剪实验室',
       east: '影子温室',
     }
@@ -157,7 +159,13 @@ async function main() {
     gallery.snapCameraToFocus()
   }
 
+  const chapter = new Chapter(gallery.field, hero, () => visitorProfile)
+
   const hud = new GalleryHud({
+    onInteract: () => {
+      const spot = interaction.getCurrentHotspot()
+      if (mode === 'explore' && spot) triggerHotspot(spot)
+    },
     onToggleWardrobe: toggleWardrobe,
     onOpenRegistration: openRegistration,
     onOpenPrologue: () => {
@@ -203,7 +211,7 @@ async function main() {
     onFlipFacing: () => {
       hero.flipFacing()
     },
-    onComplete: (profile) => {
+    onComplete: (profile, visitNursery) => {
       visitorProfile = profile
       hasEnteredGallery = true
       hud.setVisitorProfile(profile)
@@ -215,11 +223,16 @@ async function main() {
       setMode('explore')
       gallery.snapCameraToFocus()
       hud.setVisible(true)
-      hud.showToast(`通行证 ${profile.passId} 已签发 · 身后大门缓缓合拢，前方闸机为您开启 · 欢迎 ${profile.name}`)
+      if (visitNursery) {
+        selectWing('west')
+        hud.showToast('按 E 到风种放映所领取种子券')
+        return
+      }
+      hud.showToast(`欢迎 ${profile.name} · 向右漫步，认领一颗种子`)
     },
   })
 
-  host.append(hud.root, wardrobePanel.element, registrationOverlay.element)
+  host.append(hud.root, wardrobePanel.element, registrationOverlay.element, chapter.element)
 
   // Start directly on the blurred-corridor Visitor Registration showcase
   hero.sitAt(320, 296, 'right')
@@ -237,9 +250,6 @@ async function main() {
     } else if (spot.id === 'right_bench') {
       hero.sitAt(1762, 323, 'left')
       setMode('sit_bench', spot)
-    } else if (spot.id === 'west_bench') {
-      hero.sitAt(960, 323, 'right')
-      setMode('sit_bench', spot)
     } else if (spot.id === 'east_bench') {
       hero.sitAt(2240, 323, 'left')
       setMode('sit_bench', spot)
@@ -247,7 +257,7 @@ async function main() {
       openPrologue(spot)
     } else if (spot.id === 'entrance_kiosk') {
       gallery.setEntranceGateOpen(true)
-      hud.showToast(`通行证 ${visitorProfile.passId} 核验通过 · 初始栽培值 Credit +100 · 检票闸门已为您开启`)
+      hud.showToast(`通行证 ${visitorProfile.passId} 核验通过 · 向右进入第一章`)
     } else if (spot.id === 'wardrobe_mirror') {
       toggleWardrobe()
     }
@@ -278,6 +288,7 @@ async function main() {
   )
 
   window.addEventListener('keydown', (e) => {
+    if (mode === 'explore' && chapter.handle(e)) return
     const targetTag = (e.target as HTMLElement | null)?.tagName
     if (targetTag === 'INPUT' || targetTag === 'TEXTAREA') {
       if (e.code === 'Escape') {
@@ -429,13 +440,19 @@ async function main() {
   app.ticker.add((ticker) => {
     const deltaMs = Math.min(50, ticker.deltaMS)
     const lightSample = gallery.sampleCharacterLightSample(hero.x, hero.floorY)
-    hero.update(deltaMs, lightSample, gallery.isEntranceGatePassable())
+    if (gallery.field.amount > .5) {
+      lightSample.bodyTint = 0xfff4e0
+      lightSample.backLightIntensity = 0
+    }
+    hero.update(deltaMs, lightSample, gallery.isEntranceGatePassable(), gallery.field.trunks)
 
     const telemetry = hero.getTelemetry()
     const nearest = mode === 'explore' ? interaction.findNearestHotspot(hero.x, hero.floorY) : null
     gallery.updateHotspotIndicator(nearest)
     gallery.update(deltaMs, app.renderer, mode, telemetry)
 
+    hero.characterRoot.scale.set(1 - .43 * gallery.field.amount)
+    chapter.update(mode === 'explore', gallery.isPatrolActive(), performance.now())
     const cam = gallery.getCameraState()
     const rect = app.canvas.getBoundingClientRect()
     hud.updatePromptPosition(nearest, mode, rect, cam.x, cam.y, cam.zoom)

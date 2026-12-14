@@ -6,6 +6,8 @@ import {
   readRuntimePack,
 } from '@pixelsyn/runtime-pixi'
 import type { CompiledPack, Appearance } from '@pixelsyn/schema'
+import { groundLimit } from '../nursery/fieldTypes'
+import { resolveTreeMotion, type Trunk } from '../nursery/treeCollision'
 import {
   BENCH_OBSTACLES,
   ENTRANCE_GATE_OBSTACLE,
@@ -14,7 +16,6 @@ import {
   WALK_MAX_X,
   WALK_MAX_Y,
   WALK_MIN_X,
-  WALK_MIN_Y,
 } from '../scene/GalleryScene'
 import type {
   BackgearId,
@@ -803,8 +804,8 @@ export class HeroController {
     }
   }
 
-  private resolveWalkablePosition(nx: number, ny: number, gatePassable = true): [number, number] {
-    const minY = nx >= 260 && nx <= 380 ? 276 : WALK_MIN_Y
+  private resolveWalkablePosition(nx: number, ny: number, gatePassable: boolean, trunks: readonly Trunk[]): [number, number] {
+    const minY = nx >= 260 && nx <= 380 ? 276 : groundLimit(nx)
     let x = Math.max(WALK_MIN_X, Math.min(WALK_MAX_X, nx))
     let y = Math.max(minY, Math.min(WALK_MAX_Y, ny))
 
@@ -825,10 +826,10 @@ export class HeroController {
         else x = box.maxX
       }
     }
-    return [x, y]
+    return resolveTreeMotion(this.x, this.floorY, x, y, trunks)
   }
 
-  public update(deltaMs: number, light: CharacterLightSample, gatePassable = true): void {
+  public update(deltaMs: number, light: CharacterLightSample, gatePassable = true, trunks: readonly Trunk[] = []): void {
     const dt = Math.min(0.05, deltaMs / 1000)
 
     // Update dust puffs
@@ -908,6 +909,7 @@ export class HeroController {
         this.x + this.dashDir * 220 * dt,
         this.floorY,
         gatePassable,
+        trunks,
       )
       this.x = nx
       this.floorY = ny
@@ -916,6 +918,7 @@ export class HeroController {
         this.x + this.dashDir * 145 * dt,
         this.floorY,
         gatePassable,
+        trunks,
       )
       this.x = nx
       this.floorY = ny
@@ -945,6 +948,7 @@ export class HeroController {
         this.x + dirX * speedX * dt,
         this.floorY + dirY * speedY * dt,
         gatePassable,
+        trunks,
       )
       this.x = nx
       this.floorY = ny
