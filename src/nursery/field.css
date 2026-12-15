@@ -9,16 +9,45 @@
 .field-ui button:disabled { opacity:.48;cursor:default }
 .field-poem {
   position:absolute; top:22%; width:100%; text-align:center;
-  font-size:clamp(19px,2.15vw,38px); letter-spacing:.2em;
-  color:#fff7da; text-shadow:0 2px #474037, 0 0 .4em #112f48;
+  font-size:clamp(19px,2.15vw,38px); letter-spacing:.22em;
+  color:#f7ebd0; text-shadow:0 2px 0 #090b12, 0 0 18px rgba(15, 22, 38, 0.72), 0 0 10px rgba(236, 208, 139, 0.25);
 }
-.field-ui .field-prompt,.field-ui .field-archive,.field-ui .field-resume {
-  position:absolute; color:#fff0c7; background:#2b271ed9; border-color:#ffe2a497;
-  text-shadow:0 2px #37291c; font-size:clamp(13px,1.1vw,20px);
-  box-shadow:0 0 0 2px #25180845;
+.field-ui .field-archive,.field-ui .field-resume {
+  position:absolute;
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  padding:6px 13px;
+  font-family:var(--font-pixel-mono);
+  font-size:12px;
+  letter-spacing:.08em;
+  color:#f7ebd0;
+  background:linear-gradient(180deg, rgba(13, 16, 28, 0.9) 0%, rgba(7, 9, 16, 0.88) 100%);
+  border:1px solid rgba(236, 208, 139, 0.56);
+  border-radius:0;
+  text-shadow:0 1px 0 #05060a;
+  box-shadow:
+    0 0 0 1px #05060a,
+    inset 0 0 0 1px rgba(236, 208, 139, 0.12),
+    inset 0 1px 0 rgba(255, 240, 198, 0.18),
+    0 6px 18px rgba(0, 0, 0, 0.65);
+  transition:background .16s ease, border-color .16s ease, color .16s ease, box-shadow .16s ease;
 }
-.field-prompt { left:50%; bottom:5%; transform:translateX(-50%); min-width:10em;white-space:nowrap }
-.field-archive { left:3%;bottom:5% }
+.field-ui .field-archive:hover:enabled,.field-ui .field-resume:hover:enabled {
+  color:#ffe9ad;
+  background:linear-gradient(180deg, rgba(36, 30, 22, 0.94) 0%, rgba(16, 14, 12, 0.92) 100%);
+  border-color:rgba(244, 212, 144, 0.88);
+  box-shadow:
+    0 0 0 1px #05060a,
+    inset 0 0 0 1px rgba(244, 212, 144, 0.24),
+    0 0 16px rgba(236, 208, 139, 0.24);
+}
+.field-btn-crest {
+  color:#ecd08b;
+  font-size:10px;
+  text-shadow:0 0 6px rgba(236, 208, 139, 0.65);
+}
+.field-archive { left:18px; bottom:14px }
 .field-tear {
   /* Perforation centres at x=1724 in the 2112px print. */
   --cut:81.63%;
@@ -44,12 +73,8 @@
   45% { transform:translate(1em,-1em) rotate(14deg) }
   100% { opacity:0; transform:translate(calc(-40vw - 40%),33vh) rotate(-8deg) scale(.5) }
 }
-.field-resume { right:3%;bottom:5% }
-@media (min-width:761px) {
-  .near-grass .field-prompt { left:26%; max-width:25vw; overflow:hidden; text-overflow:ellipsis }
-}
+.field-resume { right:18px; bottom:14px }
 .field-walk { display:none }
-#app:has(.at-field:not([hidden])) .hud-bottombar { display:none }
 
 .seed-dialog {
   width:min(600px,95vw); max-height:88dvh; padding:clamp(14px,3vw,38px);
@@ -158,14 +183,18 @@
     display:grid; position:absolute; left:10px; bottom:max(13%,84px); gap:4px;
     grid-template-areas:"left up right" "left down right"; align-items:center;
   }
-  .field-walk button {touch-action:none; padding:0; width:44px; height:44px}
+  .field-walk button {
+    touch-action:none; padding:0; width:44px; height:44px;
+    color:#f7ebd0;
+    background:rgba(11, 14, 24, 0.86);
+    border-color:rgba(236, 208, 139, 0.52);
+    box-shadow:0 0 0 1px #05060a, 0 4px 12px rgba(0, 0, 0, 0.6);
+  }
   .field-walk [data-walk="KeyA"] {grid-area:left}
   .field-walk [data-walk="KeyW"] {grid-area:up}
   .field-walk [data-walk="KeyS"] {grid-area:down}
   .field-walk [data-walk="KeyD"] {grid-area:right}
-  .field-ui .field-archive,.field-ui .field-resume {bottom:1%}
-  .field-ui .field-prompt {bottom:7%;max-width:94vw; overflow:hidden; text-overflow:ellipsis}
-  .field-ui.near-grass .field-prompt { bottom:auto;top:13% }
+  .field-ui .field-archive,.field-ui .field-resume {bottom:10px}
   .seed-projection {top:12%; right:2%; width:min(90vw,52dvh,calc(210px * var(--zoom)))}
   .seed-projection:has(.seed-circuit:not([hidden])) { top:6%;width:min(90vw,calc(92dvh - 14em),calc(266px * var(--zoom))) }
 }

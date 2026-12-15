@@ -1,12 +1,28 @@
 import './field.css'
 import { soundEngine } from './click/SoundEngine'
-import { atBooth, BOOTH, GENERATOR_VERSION, inField, PAGE_SIZE, PATH_Y, PRICE, type Meadow, type Plant, type Ticket } from './fieldTypes'
+import {
+  atBooth,
+  BOOTH,
+  FIELD_EXIT_END,
+  FIELD_LEFT,
+  FIELD_RIGHT,
+  FIELD_TRANSITION_START,
+  GENERATOR_VERSION,
+  inField,
+  PAGE_SIZE,
+  PATH_Y,
+  PRICE,
+  ROAD_TOP,
+  type Meadow,
+  type Plant,
+  type Ticket,
+} from './fieldTypes'
 import { visit, type RequestData } from './wallet'
 import { growthFor } from './seed'
 import { Projection } from './Projection'
 import type { FieldScene } from './FieldScene'
 import type { HeroController } from '../character/HeroController'
-import type { VisitorProfile } from '../types'
+import type { PromptTarget, VisitorProfile } from '../types'
 
 const date=(n:number)=>new Date(n).toLocaleDateString('zh-CN',{year:'numeric',month:'2-digit',day:'2-digit'}).replaceAll('/','.')
 const ticketTexture=new URL('./seed-ticket.webp',import.meta.url).href
@@ -40,7 +56,6 @@ export class Chapter {
   private current?:Plant
   private near?:Plant
   private error=''
-  private label:HTMLButtonElement
   private caption:HTMLElement
   private archive:HTMLButtonElement
   private resume:HTMLButtonElement
@@ -52,9 +67,8 @@ export class Chapter {
     el.className='field-ui'
     el.hidden=true
     el.innerHTML=`<div class="field-poem"></div>
-      <button class="field-archive" data-field="archive">票根与森林</button>
-      <button class="field-resume" data-field="resume">展开投影</button>
-      <button class="field-prompt" data-field="use"></button>
+      <button class="field-archive" data-field="archive"><span class="field-btn-crest">◆</span>票根与森林</button>
+      <button class="field-resume" data-field="resume"><span class="field-btn-crest">◆</span>展开投影</button>
       <div class="field-walk">
         <button data-walk="KeyA" aria-label="向左走">←</button>
         <button data-walk="KeyW" aria-label="向远处走">↑</button>
@@ -62,7 +76,6 @@ export class Chapter {
         <button data-walk="KeyD" aria-label="向右走">→</button>
       </div>`
     this.panel.className='seed-dialog'
-    this.label=el.querySelector('.field-prompt')!
     this.caption=el.querySelector('.field-poem')!
     this.archive=el.querySelector('.field-archive')!
     this.resume=el.querySelector('.field-resume')!
@@ -217,13 +230,98 @@ export class Chapter {
     return false
   }
 
+  isFieldActive(): boolean {
+    return this.visible && !this.panel.open
+  }
+
+  triggerPrimaryAction(): void {
+    if (this.isFieldActive()) this.command('use')
+  }
+
+  getPromptTarget(cameraX: number): PromptTarget | null {
+    if (!this.visible || this.panel.open) return null
+    const x = this.hero.x
+    const y = this.hero.floorY
+    const t = this.state?.ticket
+
+    if (this.error) {
+      return {
+        id: 'field_error',
+        promptText: '[E] 重试同步',
+        label: '夏末稻田 · 连接中断',
+        x,
+        hintY: y - 44,
+        disabled: this.busy,
+      }
+    }
+    if (!this.state) {
+      return {
+        id: 'field_loading',
+        promptText: '正在打开田野…',
+        label: '第一章 · 夏末稻田',
+        x,
+        hintY: y - 44,
+        showKeycap: false,
+      }
+    }
+    if (atBooth(x)) {
+      return {
+        id: t ? 'field_booth_ticket' : 'field_booth_claim',
+        promptText: t ? '[E] 查看种子券' : '[E] 认领种子',
+        label: '风种放映所 · 第一章售票亭',
+        x: BOOTH,
+        hintY: ROAD_TOP - 82,
+        disabled: this.busy,
+      }
+    }
+    if (t) {
+      return {
+        id: 'field_plant_' + t.seed,
+        promptText: `[E] 种下种子 #${t.seed}`,
+        label: '夏末稻田 · 在此处播种',
+        x,
+        hintY: y - 44,
+        disabled: this.busy || !this.hero.isGrounded,
+      }
+    }
+    if (this.projection.visible && this.near?.seed === this.projection.seed) {
+      return {
+        id: 'field_proj_close_' + this.near.seed,
+        promptText: '[E] 收起投影',
+        label: '方向键操控 · [Esc] 关闭',
+        x: this.near.x,
+        hintY: this.near.y - 66,
+      }
+    }
+    if (this.near) {
+      return {
+        id: 'field_tree_' + this.near.seed,
+        promptText: '[E] 展开算法树投影',
+        label: `${this.near.name} 的树 · #${this.near.seed}`,
+        x: this.near.x,
+        hintY: this.near.y - 66,
+      }
+    }
+    const boothVisible = Math.abs(BOOTH - cameraX) < 220
+    return {
+      id: (x < BOOTH ? 'field_goto_booth_r' : 'field_goto_booth_l') + (boothVisible ? '_on' : '_off'),
+      promptText: x < BOOTH ? '[E] 前往售票亭 →' : '[E] ← 前往售票亭',
+      label: '风种放映所 · 认领种子',
+      x: BOOTH,
+      hintY: ROAD_TOP - 82,
+      showKeycap: boothVisible,
+      disabled: this.busy,
+    }
+  }
+
   update(explore:boolean,patrol:boolean,now:number){
     const x=this.hero.x
     this.visible=explore && !patrol && inField(x)
-    const here=explore && !patrol && x>428 && x<1390
+    const here=explore && !patrol && x>FIELD_TRANSITION_START && x<FIELD_EXIT_END
     this.element.hidden=!here
     if(!here){ this.lastZone=''; return }
-    const zone=x<530?'wall':x<648?'wind':x<=1276?'field':'return'
+    const wallEnd=Math.round((FIELD_TRANSITION_START+FIELD_LEFT)/2)
+    const zone=x<wallEnd?'wall':x<FIELD_LEFT?'wind':x<=FIELD_RIGHT?'field':'return'
     if(zone!==this.lastZone){
       this.lastZone=zone
       this.caption.textContent={
@@ -239,15 +337,6 @@ export class Chapter {
     this.element.classList.toggle('near-grass',this.hero.floorY>PATH_Y || this.field.zoom>.6)
     if(!this.lastRead || now-this.lastRead>18000 && !this.panel.open && !this.projection.growing)void this.request('view',this.page)
     this.near=this.field.nearTree
-    const t=this.state?.ticket
-    const msg=this.error?'同步失败 · E 重试':!this.state?'正在打开田野…':
-      atBooth(x)?'E　风种放映所　·　'+(t?'查看种子券':'认领种子'):
-      t?'E　种下　#'+t.seed:
-      this.projection.visible && this.near?.seed===this.projection.seed?'方向键操控　·　E / Esc 收起':
-      this.near?'E　'+this.near.name+' 的树　·　#'+this.near.seed:
-      (x<BOOTH?'E　前往售票亭　→':'←　E　前往售票亭')
-    if(this.label.textContent!==msg)this.label.textContent=msg
-    this.label.disabled=!this.state && !this.error || this.busy
     this.resume.hidden=!this.current||this.projection.visible
     this.archive.disabled=!this.state
     this.projection.tick(now)

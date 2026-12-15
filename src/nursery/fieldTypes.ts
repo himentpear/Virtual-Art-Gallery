@@ -9,7 +9,7 @@ export interface Meadow {
   total: number
 }
 export const PRICE = 10
-export const BOOTH = 738
+export const BOOTH = 880
 // World-space floor anchors shared by the gallery, field artwork and walkable area.
 export const ROAD_TOP = 272
 export const GRASS_EDGE = ROAD_TOP + 60
@@ -17,7 +17,10 @@ export const PATH_Y = (ROAD_TOP + GRASS_EDGE) / 2
 export const WALK_BOTTOM = GRASS_EDGE + 12
 export const BOOTH_WIDTH = 104
 export const FIELD_PAD = 16
-const FIELD_LEFT = 648, FIELD_RIGHT = 1276
+export const FIELD_TRANSITION_START = 680
+export const FIELD_LEFT = 804
+export const FIELD_RIGHT = 1276
+export const FIELD_EXIT_END = 1390
 export const inField = (x: number) => x >= FIELD_LEFT && x <= FIELD_RIGHT
 export function groundLimit(x:number) {
   // Blend back into the gallery's eight-pixel wall clearance at either exit.

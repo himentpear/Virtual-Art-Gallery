@@ -163,8 +163,13 @@ async function main() {
 
   const hud = new GalleryHud({
     onInteract: () => {
+      if (mode !== 'explore') return
+      if (chapter.isFieldActive()) {
+        chapter.triggerPrimaryAction()
+        return
+      }
       const spot = interaction.getCurrentHotspot()
-      if (mode === 'explore' && spot) triggerHotspot(spot)
+      if (spot) triggerHotspot(spot)
     },
     onToggleWardrobe: toggleWardrobe,
     onOpenRegistration: openRegistration,
@@ -455,7 +460,8 @@ async function main() {
     chapter.update(mode === 'explore', gallery.isPatrolActive(), performance.now())
     const cam = gallery.getCameraState()
     const rect = app.canvas.getBoundingClientRect()
-    hud.updatePromptPosition(nearest, mode, rect, cam.x, cam.y, cam.zoom)
+    const activePrompt = mode === 'explore' ? (chapter.getPromptTarget(cam.x) ?? nearest) : null
+    hud.updatePromptPosition(activePrompt, mode, rect, cam.x, cam.y, cam.zoom)
     hud.syncState(
       mode,
       hero.alwaysRun,

@@ -2,7 +2,7 @@ import type {
   ActiveMode,
   CorridorWingId,
   HeroTelemetry,
-  Hotspot,
+  PromptTarget,
   VisitorProfile,
 } from '../types'
 
@@ -23,7 +23,7 @@ export class GalleryHud {
   private topBar: HTMLElement
   private wingNav: HTMLElement
   private bottomBar: HTMLElement
-  private promptPill: HTMLElement
+  private promptPill: HTMLButtonElement
   private topPromptBanner: HTMLElement
   private topPromptTextEl: HTMLElement
   private prologueModalEl: HTMLElement
@@ -79,11 +79,11 @@ export class GalleryHud {
         <button class="wing-pill" data-action="toggle-patrol" title="长廊自动巡礼镜头 [P]">长廊巡礼 [P]</button>
       </nav>
 
-      <div class="top-prompt-banner hidden" data-role="top-prompt-banner">
+      <button type="button" class="top-prompt-banner hidden" data-action="interact" data-role="top-prompt-banner">
         <span class="top-prompt-ornament" aria-hidden="true"></span>
         <span class="top-prompt-text" data-role="top-prompt-text"></span>
         <span class="top-prompt-ornament" aria-hidden="true"></span>
-      </div>
+      </button>
 
       <button class="world-prompt hidden" data-action="interact" data-role="prompt-pill">
         <span class="prompt-key">E</span>
@@ -281,7 +281,7 @@ export class GalleryHud {
   }
 
   public updatePromptPosition(
-    hotspot: Hotspot | null,
+    hotspot: PromptTarget | null,
     mode: ActiveMode,
     canvasRect: DOMRect,
     cameraX: number,
@@ -300,22 +300,29 @@ export class GalleryHud {
       this.promptTypeStartMs = now
     }
 
-    this.promptPill.classList.remove('hidden')
+    const showKeycap = hotspot.showKeycap !== false
+    this.promptPill.classList.toggle('hidden', !showKeycap)
+    this.promptPill.disabled = Boolean(hotspot.disabled)
     this.topPromptBanner.classList.remove('hidden')
 
-    const fullText = `${hotspot.promptText.replace('[E] ', '')} · ${hotspot.label}`
+    const cleanPrompt = showKeycap ? hotspot.promptText.replace('[E] ', '') : hotspot.promptText
+    const fullText = hotspot.label ? `${cleanPrompt} · ${hotspot.label}` : cleanPrompt
     const elapsed = Math.max(0, now - this.promptTypeStartMs)
     const charCount = Math.min(fullText.length, Math.floor(elapsed / 32) + 1)
     const isTyping = charCount < fullText.length
     this.topPromptTextEl.textContent = fullText.slice(0, charCount)
     this.topPromptTextEl.classList.toggle('typing', isTyping)
 
-    const sx = (hotspot.x - cameraX) * cameraZoom + 320
-    const sy = (hotspot.hintY - cameraY) * cameraZoom + 180
-    const cssX = canvasRect.left + (sx / 640) * canvasRect.width
-    const cssY = canvasRect.top + (sy / 360) * canvasRect.height
-    this.promptPill.style.left = `${Math.round(cssX)}px`
-    this.promptPill.style.top = `${Math.round(cssY - 6)}px`
+    if (showKeycap) {
+      const rawSx = (hotspot.x - cameraX) * cameraZoom + 320
+      const rawSy = (hotspot.hintY - cameraY) * cameraZoom + 180
+      const sx = Math.max(22, Math.min(618, rawSx))
+      const sy = Math.max(36, Math.min(344, rawSy))
+      const cssX = canvasRect.left + (sx / 640) * canvasRect.width
+      const cssY = canvasRect.top + (sy / 360) * canvasRect.height
+      this.promptPill.style.left = `${Math.round(cssX)}px`
+      this.promptPill.style.top = `${Math.round(cssY - 6)}px`
+    }
   }
 
   private clearPrologueTimers(): void {

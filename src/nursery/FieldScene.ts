@@ -2,7 +2,7 @@ import { Sprite } from 'pixi.js'
 import { bayer4, createPixelSurface, hash2d, mulberry32, px, surfaceToNearestTexture } from '../scene/PixelCanvasBuilder'
 import { Landscape, light, stroke, type Brush } from './Landscape'
 import { growthFor, type Growth } from './seed'
-import { atBooth, BOOTH, BOOTH_WIDTH, FIELD_PAD, inField, type Plant } from './fieldTypes'
+import { atBooth, BOOTH, BOOTH_WIDTH, FIELD_EXIT_END, FIELD_LEFT, FIELD_PAD, FIELD_RIGHT, FIELD_TRANSITION_START, inField, type Plant } from './fieldTypes'
 import { trunkAt, type Trunk } from './treeCollision'
 import type { HeroTelemetry } from '../types'
 
@@ -167,7 +167,7 @@ export class FieldScene {
     const {x:heroX,floorY,jumpZ}=hero
     const t=performance.now()/1000
     const here=patrol?cx:heroX
-    const a=exploring?Math.min(ramp(431,648,here),ramp(1390,1276,here)):0
+    const a=exploring?Math.min(ramp(FIELD_TRANSITION_START,FIELD_LEFT,here),ramp(FIELD_EXIT_END,FIELD_RIGHT,here)):0
     this.amount=a
     this.sprite.visible=this.foreground.visible=a>0
     const near=patrol?0:1-clamp(Math.abs(heroX-BOOTH)/(BOOTH_WIDTH/2))

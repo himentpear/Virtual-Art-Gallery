@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
 import { runnerImport } from 'vite'
 
-const { ROAD_TOP, WALK_BOTTOM, BOOTH, groundLimit, atBooth, canPlant } =
+const { ROAD_TOP, WALK_BOTTOM, BOOTH, FIELD_TRANSITION_START, FIELD_LEFT, FIELD_RIGHT, inField, groundLimit, atBooth, canPlant } =
   (await runnerImport('./src/nursery/fieldTypes.ts')).module
-for (const x of [648, BOOTH, 989, 1276]) {
+assert.ok(FIELD_TRANSITION_START >= 652, 'transition must clear Seed Hall & prologue doorway pier')
+assert.equal(inField(546), false)
+for (const x of [FIELD_LEFT, BOOTH, 989, FIELD_RIGHT]) {
   assert.equal(groundLimit(x), ROAD_TOP)
   assert.equal(canPlant(x, ROAD_TOP), !atBooth(x))
   assert.equal(canPlant(x, ROAD_TOP - 1), false)

@@ -141,14 +141,20 @@ export type HotspotId =
   | 'lighting_console'
   | 'wardrobe_mirror'
 
-export interface Hotspot {
-  id: HotspotId
+export interface PromptTarget {
+  id: string
   label: string
   promptText: string
   x: number
+  hintY: number
+  showKeycap?: boolean
+  disabled?: boolean
+}
+
+export interface Hotspot extends PromptTarget {
+  id: HotspotId
   y: number
   radius: number
-  hintY: number
   wing: CorridorWingId
 }
 
