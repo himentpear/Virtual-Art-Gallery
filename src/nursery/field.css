@@ -1,5 +1,5 @@
 .field-ui { position:fixed; inset:0; pointer-events:none; font-family:var(--font-pixel-ui); z-index:6 }
-.field-ui [hidden],.field-ui:not(.at-field)>:not(.field-poem) { display:none }
+.field-ui [hidden],.field-ui:not(.at-field)>:not(.field-poem,.field-walk),.field-ui:not(.at-field,.returning)>.field-walk { display:none }
 .field-ui button,.seed-dialog,.seed-projection { pointer-events:auto }
 .field-ui button {
   font:inherit; cursor:pointer; color:inherit; border:1px solid currentColor;
@@ -74,6 +74,7 @@
   100% { opacity:0; transform:translate(calc(-40vw - 40%),33vh) rotate(-8deg) scale(.5) }
 }
 .field-resume { right:18px; bottom:14px }
+.field-ui .field-resume[hidden] {display:none}
 .field-walk { display:none }
 
 .seed-dialog {

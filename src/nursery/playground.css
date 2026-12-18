@@ -1,0 +1,60 @@
+.hud-overlay.in-tower, .hud-overlay.in-meadow .hud-bottombar {display:none}
+.wind-ui {position:fixed;inset:0;pointer-events:none;z-index:9;font:14px var(--font-pixel-mono);color:#fff3ce}
+.wind-ui [hidden] {display:none}
+.wind-ui button,.wind-status,.wind-notes,.wind-notice {
+  font:inherit; color:inherit; background:#102134f2; border:1px solid #e8ba71;
+  box-shadow:0 0 0 2px #161623, inset 0 -3px #080e1a66, 0 4px 12px #18142942;
+  padding:9px 15px; letter-spacing:.06em;
+}
+.wind-ui button {pointer-events:auto;cursor:pointer;touch-action:none}
+.wind-ui button:hover,.wind-ui button:focus-visible {color:#fff5c2;background:#205055}
+.wind-ui button:active {box-shadow:0 0 0 2px #151426,inset 0 2px 5px #0009}
+.wind-join,.wind-notes {position:absolute;bottom:15px;left:50%;transform:translateX(-50%);white-space:nowrap}
+.wind-join {font-size:12px!important}
+.wind-notes {bottom:58px;font-size:12px;color:#a4fce6}
+.wind-notice {position:absolute;top:16%;left:50%;transform:translateX(-50%);text-align:center;max-width:88vw;width:max-content;color:#fff1b9}
+.wind-status {position:absolute;top:22px;left:24px;display:grid;gap:7px;min-width:215px;max-width:65vw}
+.wind-status strong {color:#ffdf8c;font-size:16px;letter-spacing:.15em}
+.wind-status span {font-size:12px}
+.wind-status progress {width:100%;height:5px;border:0;background:#425064;accent-color:#73eec7}
+.wind-status progress::-webkit-progress-bar {background:#425064}
+.wind-status progress::-webkit-progress-value {background:#73eec7}
+.wind-exit,.wind-action {position:absolute;right:24px}
+.wind-exit {top:22px}
+.wind-action {bottom:24px;min-height:48px}
+.wind-pad {display:flex;position:absolute;left:24px;bottom:24px;gap:12px}
+.wind-pad button {height:48px;width:56px;font-size:18px}
+.wind-ending {
+  pointer-events:auto; margin:auto auto auto 11vw; color:#f4e5c3; background:#0c1724ef;
+  padding:clamp(18px,3vw,52px); border:1px solid #ffce78; width:min(47vw,570px); max-height:92dvh;
+  box-shadow:0 0 0 5px #0b131d,0 0 0 6px #cead7375,0 12px 92px #06081b;
+  font-family:var(--font-pixel-ui); animation:wind-reveal .85s steps(12);
+}
+.wind-ending::backdrop {background:linear-gradient(90deg,#090c1cc9,transparent 80%)}
+.wind-ending h2 {font-size:clamp(24px,2.35vw,38px);letter-spacing:.16em;color:#ffdb95;margin:.55em 0}
+.wind-ending small {letter-spacing:.28em;color:#91cfcb}
+.wind-ending p {font-size:clamp(14px,1.25vw,20px);line-height:2;animation:wind-reveal 2s steps(20)}
+.wind-ending div {border-top:1px solid #ffd08355;padding:1.4em 0;color:#dfc694;font-size:12px}
+.wind-ending footer {display:flex;gap:12px}
+@keyframes wind-reveal {from{opacity:0;translate:0 6px}to{opacity:1;translate:0 0}}
+@media(max-width:760px),(max-height:460px){
+  .wind-ui {font-size:12px}
+  .wind-ui button,.wind-status,.wind-notes {padding:7px 9px}
+  .wind-status {left:10px;top:10px;min-width:0;gap:4px}
+  .wind-status strong {font-size:13px}
+  .wind-exit,.wind-action {right:10px}
+  .wind-exit {top:10px}
+  .wind-action,.wind-pad {bottom:13px}
+  .wind-pad {left:12px}
+  .wind-notice {top:23%;padding:6px 8px}
+  .wind-ending {width:55vw;margin-left:6vw;padding:16px}
+  .wind-ending p {line-height:1.55}
+  .top-prompt-banner {max-width:96vw;white-space:normal;padding:6px 10px;gap:6px}
+  .top-prompt-text {font-size:12px;letter-spacing:.04em}
+}
+@media(max-width:500px) {
+  .wind-join {bottom:56px;left:auto;right:10px;transform:none}
+  .wind-notes {bottom:100px;left:auto;right:10px;transform:none}
+  .wind-ending {margin:auto auto 4dvh;width:91vw;max-height:46dvh}
+}
+@media(prefers-reduced-motion:reduce){.wind-ending,.wind-ending p{animation:none}}

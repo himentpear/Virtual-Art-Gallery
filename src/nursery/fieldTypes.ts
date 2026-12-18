@@ -19,8 +19,15 @@ export const BOOTH_WIDTH = 104
 export const FIELD_PAD = 16
 export const FIELD_TRANSITION_START = 680
 export const FIELD_LEFT = 804
-export const FIELD_RIGHT = 1276
-export const FIELD_EXIT_END = 1390
+export const FIELD_RIGHT = 1830
+export const FIELD_EXIT_END = 2110
+export const TOWER = 1660
+export const BELLS = [1420,1510] as const
+export const LANTERN = 2400
+// Reserve the approaches along the far shoulder only. The near lane is still soil.
+export const atTower = (x:number,y:number) => Math.abs(x-TOWER)<=55 && y<=PATH_Y+12
+export const bellAt = (x:number,y:number) =>
+  y<=PATH_Y+12 ? BELLS.findIndex(b=>Math.abs(x-b)<=30) : -1
 export const inField = (x: number) => x >= FIELD_LEFT && x <= FIELD_RIGHT
 export function groundLimit(x:number) {
   // Blend back into the gallery's eight-pixel wall clearance at either exit.
@@ -29,5 +36,5 @@ export function groundLimit(x:number) {
 }
 export const atBooth = (x: number) => Math.abs(Math.round(x) - BOOTH) <= BOOTH_WIDTH/2
 export const canPlant = (x:number,y:number) =>
-  inField(x) && !atBooth(x) && y >= ROAD_TOP && y <= WALK_BOTTOM
+  inField(x) && !atBooth(x) && !atTower(x,y) && bellAt(x,y)<0 && y >= ROAD_TOP && y <= WALK_BOTTOM
 export const PAGE_SIZE = 12

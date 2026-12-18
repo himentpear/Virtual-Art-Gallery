@@ -1,5 +1,7 @@
 import { DurableObject } from 'cloudflare:workers'
 import { MeadowStore } from './MeadowStore'
+import { quiet, ring, type BellScore } from '../src/nursery/BellScore'
+import { bellAt, ROAD_TOP } from '../src/nursery/fieldTypes'
 
 export type WardrobeSnapshot = Record<string, string | number | boolean | null>
 
@@ -18,6 +20,7 @@ export interface PlayerSession {
 }
 
 type ClientMessage =
+  | { type: 'bell' }
   | {
       type: 'join'
       player: Omit<PlayerSession, 'joinedAt'>
@@ -45,6 +48,12 @@ type ClientMessage =
 
 export class GalleryRoomDO extends DurableObject<Env> {
   private meadow?: MeadowStore
+  private score?: BellScore
+
+  private getScore(){
+    // Preserve a live six-second pair across WebSocket hibernation.
+    return this.score ??= this.ctx.storage.kv.get<BellScore>('bells') ?? quiet()
+  }
 
   async field(owner: string, page: number, action: string, name: string, seed: number, x: number, y: number) {
     this.meadow ??= new MeadowStore(this.ctx.storage.sql)
@@ -101,14 +110,18 @@ export class GalleryRoomDO extends DurableObject<Env> {
       return
     }
 
+    if (!parsed || typeof parsed !== 'object') return
     if (parsed.type === 'ping') {
       ws.send(JSON.stringify({ type: 'pong', ts: Date.now() }))
       return
     }
 
     if (parsed.type === 'join') {
+      if (ws.deserializeAttachment() || typeof parsed.player?.name!=='string' ||
+          typeof parsed.player.passId!=='string' || parsed.player.passId.length>64) return
       const session: PlayerSession = {
         ...parsed.player,
+        name: parsed.player.name.slice(0,16),
         joinedAt: Date.now(),
       }
       ws.serializeAttachment(session)
@@ -118,6 +131,8 @@ export class GalleryRoomDO extends DurableObject<Env> {
         JSON.stringify({
           type: 'room_snapshot',
           players: snapshot,
+          score: this.getScore(),
+          now: Date.now(),
         }),
       )
 
@@ -137,7 +152,18 @@ export class GalleryRoomDO extends DurableObject<Env> {
       return
     }
 
+    if (parsed.type === 'bell') {
+      const i = bellAt(current.x, current.floorY)
+      if (current.activeMode !== 'walk' || !Number.isFinite(current.floorY) || current.floorY < ROAD_TOP || i < 0) return
+      const score = this.getScore(), now=Date.now()
+      if (ring(score,current.passId,i,now)) {
+        this.ctx.storage.kv.put('bells',score)
+        this.broadcast({type:'chord',score,now})
+      }
+      return
+    }
     if (parsed.type === 'move') {
+      if (!Number.isFinite(parsed.x) || !Number.isFinite(parsed.floorY)) return
       const updated: PlayerSession = {
         ...current,
         x: parsed.x,

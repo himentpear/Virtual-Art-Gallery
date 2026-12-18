@@ -6,7 +6,7 @@ const landTop = ROAD_TOP - LAND_DEPTH
 const roadY = ROAD_TOP + FIELD_PAD
 const CLOUD_TILE_W = 960
 const HILL_TILE_W = 960
-const GROUND_W = 2200
+const GROUND_W = 2700
 const GROUND_OFFSET = 100 // ground canvas x = world x + GROUND_OFFSET
 
 export type Brush = CanvasRenderingContext2D
@@ -673,11 +673,17 @@ export class Landscape {
     }
   }
 
-  draw(c: Brush, left: number, time: number, shopX: number) {
+  draw(c: Brush, left: number, time: number, shopX: number, rise = 0) {
     const cw = c.canvas.width
 
     // 1. Base late-summer afternoon sky gradient
     c.drawImage(this.skyBase, 0, 0)
+    if (rise) {
+      c.drawImage(this.skyBase, 0, 90, cw, 166, 0, 90, cw, 312)
+      px(c, 0, 0, cw, 400, 'rgba(18,55,118,' + Math.min(.36, rise / 1300) + ')')
+    }
+    c.save()
+    c.translate(0, Math.round(rise * .24))
 
     // 2. Multi-layered continuously drifting dynamic clouds (5 distinct speeds + parallax)
     const relLeft = left - 620
@@ -706,6 +712,12 @@ export class Landscape {
     }
     // Low sunlit warm horizon cloud wisps
     this.drawTiled(c, this.lowWisps, relLeft * 0.15 - time * 24.0, 174, 0.86)
+    c.restore()
+    if (rise) {
+      this.drawTiled(c, this.cirrus, relLeft * .035 - time * 6, Math.round(rise * .06 - 30), .78)
+      this.drawTiled(c, this.midCumulus, relLeft * .18 - time * 23, Math.round(rise * .43 + 100), .7)
+    }
+    c.translate(0, rise)
 
     // Warm horizon atmosphere glow blending sky into far mountains
     const mist = c.createLinearGradient(0, 198, 0, 266)
@@ -899,6 +911,7 @@ export class Landscape {
     stroke(c, egretX - 4, egretY + egretFlap, egretX, egretY, '#fffdf2', 1)
     stroke(c, egretX, egretY, egretX + 4, egretY + egretFlap, '#fffdf2', 1)
     px(c, egretX - 1, egretY, 2, 1, '#e8e2d2')
+    c.translate(0, -rise)
   }
 
   /** Foreground wind-swept golden rice stalks with heavy drooping panicles, wildflowers & dragonflies. */

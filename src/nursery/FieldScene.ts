@@ -5,6 +5,11 @@ import { growthFor, type Growth } from './seed'
 import { atBooth, BOOTH, BOOTH_WIDTH, FIELD_EXIT_END, FIELD_LEFT, FIELD_PAD, FIELD_RIGHT, FIELD_TRANSITION_START, inField, type Plant } from './fieldTypes'
 import { trunkAt, type Trunk } from './treeCollision'
 import type { HeroTelemetry } from '../types'
+import { TowerRun } from './TowerRun'
+import { PlayRoom } from './PlayRoom'
+import { WindArt, parachute } from './WindArt'
+import { drawLantern } from './Lantern'
+import { LANTERN } from './fieldTypes'
 
 const clamp = (n: number) => Math.max(0, Math.min(1,n))
 const ramp = (a: number,b: number,n: number) => clamp((n-a)/(b-a))
@@ -141,6 +146,13 @@ class Tree {
 
 const W=704,H=360+2*FIELD_PAD
 export class FieldScene {
+  readonly run=new TowerRun()
+  readonly room=new PlayRoom()
+  readonly art=new WindArt()
+  endingAt=0
+  endingSeed=0
+  landingAt=0
+  landingX=0
   readonly landscape=new Landscape()
   private surface=createPixelSurface(W,H)
   readonly sprite=new Sprite(surfaceToNearestTexture(this.surface))
@@ -169,11 +181,17 @@ export class FieldScene {
     const here=patrol?cx:heroX
     const a=exploring?Math.min(ramp(FIELD_TRANSITION_START,FIELD_LEFT,here),ramp(FIELD_EXIT_END,FIELD_RIGHT,here)):0
     this.amount=a
-    this.sprite.visible=this.foreground.visible=a>0
+    const lantern=exploring && cx>LANTERN-460
+    this.sprite.visible=a>0||lantern
+    this.foreground.visible=a>0
+    const run=this.run
+    this.art.scale+=((run.active?1:.34)-this.art.scale)*(1-Math.exp(-dt*12))
+    if(run.active) this.room.update({x:Math.round(run.x),floorY:Math.round(run.y-run.scroll),activeMode:run.phase,facing:hero.facing,clipId:hero.clipId},dt)
+    else if(inField(heroX)) this.room.update({x:Math.round(heroX),floorY:Math.round(floorY-jumpZ*.57),activeMode:hero.isGrounded?'walk':'jump',facing:hero.facing,clipId:hero.clipId},dt)
     const near=patrol?0:1-clamp(Math.abs(heroX-BOOTH)/(BOOTH_WIDTH/2))
     this.focus+=(near*a-this.focus)*(1-Math.exp(-dt*3))
     this.nearTree=undefined
-    if(exploring && !patrol && inField(heroX) && !atBooth(heroX)){
+    if(exploring && !patrol && !run.active && inField(heroX) && !atBooth(heroX)){
       let closest=31
       for(const tree of this.trees){
         const d=Math.abs(tree.data.x-heroX)
@@ -183,13 +201,13 @@ export class FieldScene {
         }
       }
     }
-    if(!a) return
+    if(!a && !lantern) return
     const left=Math.round(cx)-W/2
     this.sprite.position.set(left,-FIELD_PAD)
     this.foreground.position.copyFrom(this.sprite.position)
     const footX=Math.round(heroX), footY=Math.round(floorY)
     const lift=Math.round(jumpZ*(1-.43*a))
-    if(t-this.last<1/32 && left===this.lastLeft && footX===this.lastX && footY===this.lastY && lift===this.lastLift) return
+    if(!run.active && t-this.last<1/32 && left===this.lastLeft && footX===this.lastX && footY===this.lastY && lift===this.lastLift) return
     this.last=t
     this.lastLeft=left
     this.lastX=footX
@@ -199,16 +217,29 @@ export class FieldScene {
     const mask=this.front.ctx
     mask.clearRect(0,0,W,H)
     c.clearRect(0,0,W,H)
-    this.landscape.draw(c,left,t,BOOTH)
+    if(!a){
+      drawLantern(c,LANTERN-left,t,this.endingAt,this.endingSeed)
+      this.sprite.texture.source.update()
+      return
+    }
+    const rise=Math.round(run.scroll)
+    this.landscape.draw(c,left,t,BOOTH,rise)
+    c.save()
+    c.translate(0,rise)
+    this.art.draw(c,left,t,run,this.room)
+    c.restore()
     let occluded=false
     for(const tree of this.trees){
       const p=tree.data
       const x=p.x-left
       if(x< -100||x>W+100)continue
-      const y=p.y+FIELD_PAD
-      const inFront=p.y>footY
+      const y=p.y+FIELD_PAD+rise
+      if(y>H+140) continue
+      const inFront=p.y+rise>footY && !run.active
       tree.shadow(c,x,y)
+      if(run.active)c.globalAlpha=.42
       tree.draw(inFront?mask:c,x,y,t,p===this.nearTree)
+      c.globalAlpha=1
       if(inFront && Math.abs(p.x-footX)<106)occluded=true
     }
     if(occluded){
@@ -217,14 +248,30 @@ export class FieldScene {
       mask.drawImage(this.cutout,footX-left-24,footY+FIELD_PAD-lift-50)
       mask.restore()
     }
-    for(let j=0;j<6;j++)px(c,heroX-left-11+j*3,floorY+FIELD_PAD-2+j,23,1,'#3e2e3266')
-    this.landscape.wind(mask,left,t)
+    c.save()
+    c.translate(0,rise)
+    this.art.visitors(c,left,t,run,this.room)
+    c.restore()
+    if(run.phase==='glide'){
+      parachute(c,heroX-left,footY+FIELD_PAD,t,Math.min(1,run.glideTime*3),run.vx)
+    }
+    if(!run.active || run.grounded)for(let j=0;j<5;j++)px(c,heroX-left-11+j*2,floorY+FIELD_PAD-2+j,21,1,'#3e2e3255')
+    const land=t-this.landingAt
+    if(this.landingAt && land<1.1)for(let i=0;i<36;i++){
+      px(mask,this.landingX-left+land*Math.sin(i)*68,FIELD_PAD+302+land*(98*land-95-30*hash2d(i,4)),3,2,i%2?'#fff6b2':'#df8b33')
+    }
+    mask.save()
+    mask.translate(0,rise)
+    if(rise<84)this.landscape.wind(mask,left,t)
+    mask.restore()
     // Spatial, reversible pixel erosion. Upper masonry blows away before the floor.
     if(a<1) {
       const tile=6
       for(let y=0;y<H;y+=tile)for(let x=-((left%tile+tile)%tile);x<W;x+=tile){
         const wx=Math.floor((x+left)/tile)
-        const threshold=hash2d(wx,y,97)*.36+y/H*.36+(1-x/W)*.28
+        const threshold=here>FIELD_RIGHT
+          ?hash2d(wx,y,97)*.28+(1-y/H)*.18+x/W*.54
+          :hash2d(wx,y,97)*.36+y/H*.36+(1-x/W)*.28
         if(threshold>a){
           c.clearRect(x,y,tile,tile)
           mask.clearRect(x,y,tile,tile)
@@ -235,6 +282,7 @@ export class FieldScene {
         }
       }
     }
+    if(lantern)drawLantern(c,LANTERN-left,t,this.endingAt,this.endingSeed)
     this.sprite.texture.source.update()
     this.foreground.texture.source.update()
   }

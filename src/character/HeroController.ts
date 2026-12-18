@@ -6,7 +6,7 @@ import {
   readRuntimePack,
 } from '@pixelsyn/runtime-pixi'
 import type { CompiledPack, Appearance } from '@pixelsyn/schema'
-import { groundLimit } from '../nursery/fieldTypes'
+import { groundLimit, inField } from '../nursery/fieldTypes'
 import { resolveTreeMotion, type Trunk } from '../nursery/treeCollision'
 import {
   BENCH_OBSTACLES,
@@ -814,6 +814,7 @@ export class HeroController {
       : [...BENCH_OBSTACLES, ...STANCHION_OBSTACLES, ...ENTRANCE_PILLAR_OBSTACLES, ENTRANCE_GATE_OBSTACLE]
 
     for (const box of obstacles) {
+      if (inField(box.minX)) continue // The two middle benches are behind the meadow.
       if (x > box.minX && x < box.maxX && y > box.minY && y < box.maxY) {
         const dLeft = Math.abs(x - box.minX)
         const dRight = Math.abs(box.maxX - x)
@@ -827,6 +828,20 @@ export class HeroController {
       }
     }
     return resolveTreeMotion(this.x, this.floorY, x, y, trunks)
+  }
+
+  public updateClimb(deltaMs: number, light: CharacterLightSample, x: number, y: number, vx: number, vy: number, grounded: boolean) {
+    this.x = x
+    this.floorY = y
+    this.isGrounded = grounded
+    this.isRunning = false
+    if (Math.abs(vx) > 1) {
+      this.facing = vx > 0 ? 'right' : 'left'
+      this.actor.setFacing(this.facing)
+    }
+    this.playClip(grounded ? Math.abs(vx) > 1 ? 'run' : 'idle' : vy > 0 ? 'jump' : 'fall_loop')
+    this.actor.update(deltaMs)
+    this.syncViews(light)
   }
 
   public update(deltaMs: number, light: CharacterLightSample, gatePassable = true, trunks: readonly Trunk[] = []): void {

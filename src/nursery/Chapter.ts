@@ -234,6 +234,13 @@ export class Chapter {
     return this.visible && !this.panel.open
   }
 
+  get modal(){return this.panel.open}
+  get planting(){return this.state?.stubs[0]}
+  get plantCount(){return this.state?.stubs.length??0}
+  loadArchive(){
+    if(!this.state && !this.lastRead)void this.request('view')
+  }
+
   triggerPrimaryAction(): void {
     if (this.isFieldActive()) this.command('use')
   }
@@ -306,7 +313,7 @@ export class Chapter {
     return {
       id: (x < BOOTH ? 'field_goto_booth_r' : 'field_goto_booth_l') + (boothVisible ? '_on' : '_off'),
       promptText: x < BOOTH ? '[E] 前往售票亭 →' : '[E] ← 前往售票亭',
-      label: '风种放映所 · 认领种子',
+      label: x>1730?'继续向右 · 回到展厅':x>1200?'路的远侧 · 风铃与风车塔':'风种放映所 · 认领种子',
       x: BOOTH,
       hintY: ROAD_TOP - 82,
       showKeycap: boothVisible,
@@ -317,15 +324,16 @@ export class Chapter {
   update(explore:boolean,patrol:boolean,now:number){
     const x=this.hero.x
     this.visible=explore && !patrol && inField(x)
-    const here=explore && !patrol && x>FIELD_TRANSITION_START && x<FIELD_EXIT_END
+    const here=explore && !patrol && x>FIELD_TRANSITION_START
+    this.element.classList.toggle('returning',here && x>FIELD_RIGHT)
     this.element.hidden=!here
-    if(!here){ this.lastZone=''; return }
+    if(!here){ if(!this.field.run.active)this.lastZone=''; return }
     const wallEnd=Math.round((FIELD_TRANSITION_START+FIELD_LEFT)/2)
-    const zone=x<wallEnd?'wall':x<FIELD_LEFT?'wind':x<=FIELD_RIGHT?'field':'return'
+    const zone=x<wallEnd?'wall':x<FIELD_LEFT?'wind':x<=FIELD_RIGHT?'field':x<FIELD_EXIT_END?'return':'end'
     if(zone!==this.lastZone){
       this.lastZone=zone
       this.caption.textContent={
-        wall:'我一直以为，画框外面是墙。',wind:'直到有一天，风从里面吹了出来。',field:'第一章　·　认领一颗种子',return:'风停在了下一道门前。',
+        wall:'我一直以为，画框外面是墙。',wind:'直到有一天，风从里面吹了出来。',field:'第一章　·　认领一颗种子',return:'风停了，麦芒落回画框。',end:'在最右侧，点亮那盏种子灯。',
       }[zone]
       this.caption.getAnimations().forEach(a=>a.cancel())
       this.caption.animate([{opacity:0,transform:'translateY(10px)'},{opacity:1,offset:.12},{opacity:1,offset:.72},{opacity:0,transform:'translateY(-10px)'}],{duration:4900,fill:'both'})

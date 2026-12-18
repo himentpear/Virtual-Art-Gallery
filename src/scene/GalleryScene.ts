@@ -18,7 +18,7 @@ import type {
 } from '../types'
 import type { GeneratedArtworks } from './Artworks'
 import { FieldScene } from '../nursery/FieldScene'
-import { ROAD_TOP, WALK_BOTTOM } from '../nursery/fieldTypes'
+import { ROAD_TOP, TOWER, WALK_BOTTOM } from '../nursery/fieldTypes'
 import {
   bayer4,
   createLinearTexture,
@@ -4066,6 +4066,12 @@ export class GalleryScene {
         rawY = 180 + (hero.floorY - 306) * 0.22 - hero.jumpZ * 0.16
         rawZoom = Math.max(.95, this.userZoom * (hero.isRunning ? 0.97 : 1.0) * (1 + .16 * this.field.zoom))
         rawY += this.field.zoom * 41
+        if(this.field.run.active){
+          const glide=this.field.run.phase==='glide'
+          rawX=glide ? hero.x : TOWER
+          rawY=180
+          rawZoom=glide ? 1 : 1.1
+        }
       }
     } else {
       rawX = this.focusX

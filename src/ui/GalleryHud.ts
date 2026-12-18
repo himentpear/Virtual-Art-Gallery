@@ -24,7 +24,7 @@ export class GalleryHud {
   private wingNav: HTMLElement
   private bottomBar: HTMLElement
   private promptPill: HTMLButtonElement
-  private topPromptBanner: HTMLElement
+  private topPromptBanner: HTMLButtonElement
   private topPromptTextEl: HTMLElement
   private prologueModalEl: HTMLElement
   private sitBanner: HTMLElement
@@ -73,8 +73,8 @@ export class GalleryHud {
       <nav class="wing-nav" aria-label="展厅长廊分区与运镜">
         <button class="wing-pill" data-action="wing-entrance">种子大厅</button>
         <button class="wing-pill" data-action="wing-west">第一章 · 认领一颗种子</button>
-        <button class="wing-pill active" data-action="wing-center">修剪实验室</button>
-        <button class="wing-pill" data-action="wing-east">影子温室</button>
+        <button class="wing-pill active" data-action="wing-center">风车塔游乐场</button>
+        <button class="wing-pill" data-action="wing-east">尾声 · 影子温室</button>
         <span class="wing-divider"></span>
         <button class="wing-pill" data-action="toggle-patrol" title="长廊自动巡礼镜头 [P]">长廊巡礼 [P]</button>
       </nav>
@@ -303,6 +303,7 @@ export class GalleryHud {
     const showKeycap = hotspot.showKeycap !== false
     this.promptPill.classList.toggle('hidden', !showKeycap)
     this.promptPill.disabled = Boolean(hotspot.disabled)
+    this.topPromptBanner.disabled = Boolean(hotspot.disabled)
     this.topPromptBanner.classList.remove('hidden')
 
     const cleanPrompt = showKeycap ? hotspot.promptText.replace('[E] ', '') : hotspot.promptText

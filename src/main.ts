@@ -13,7 +13,8 @@ import { HeroController } from './character/HeroController'
 import { InteractionManager } from './interaction/InteractionManager'
 import { GalleryHud } from './ui/GalleryHud'
 import { Chapter } from './nursery/Chapter'
-import { BOOTH, PATH_Y } from './nursery/fieldTypes'
+import { BOOTH, PATH_Y, TOWER, inField } from './nursery/fieldTypes'
+import { Playground } from './nursery/Playground'
 import { WardrobePanel } from './ui/WardrobePanel'
 import { loadVisitorProfile, RegistrationOverlay } from './ui/RegistrationOverlay'
 import type { ActiveMode, CorridorWingId, Hotspot, VisitorProfile } from './types'
@@ -125,15 +126,15 @@ async function main() {
     if (mode !== 'explore') setMode('explore')
     gallery.stopPatrol()
     gallery.resetManualPan()
-    const targetX = wing === 'west' ? BOOTH : WING_CENTERS[wing]
+    const targetX = wing === 'west' ? BOOTH : wing==='center' ? TOWER : WING_CENTERS[wing]
     hero.facing = targetX >= hero.x ? 'right' : 'left'
     hero.actor.setFacing(hero.facing)
     hero.sitAt(targetX, wing === 'west' ? PATH_Y : 306, hero.facing)
     const wingNames: Record<CorridorWingId, string> = {
       entrance: '种子大厅',
       west: '认领一颗种子',
-      center: '修剪实验室',
-      east: '影子温室',
+      center: '风车塔游乐场',
+      east: '尾声 · 影子温室',
     }
     hud.showToast(`镜头与角色已前往「${wingNames[wing]}」`)
   }
@@ -160,10 +161,12 @@ async function main() {
   }
 
   const chapter = new Chapter(gallery.field, hero, () => visitorProfile)
+  const playground = new Playground(gallery.field,hero,chapter,()=>visitorProfile.name,()=>selectWing('west'))
 
   const hud = new GalleryHud({
     onInteract: () => {
       if (mode !== 'explore') return
+      if (!gallery.isPatrolActive() && playground.interact()) return
       if (chapter.isFieldActive()) {
         chapter.triggerPrimaryAction()
         return
@@ -237,7 +240,7 @@ async function main() {
     },
   })
 
-  host.append(hud.root, wardrobePanel.element, registrationOverlay.element, chapter.element)
+  host.append(hud.root, wardrobePanel.element, registrationOverlay.element, chapter.element, playground.element)
 
   // Start directly on the blurred-corridor Visitor Registration showcase
   hero.sitAt(320, 296, 'right')
@@ -293,6 +296,7 @@ async function main() {
   )
 
   window.addEventListener('keydown', (e) => {
+    if (mode === 'explore' && !gallery.isPatrolActive() && playground.handle(e)) return
     if (mode === 'explore' && chapter.handle(e)) return
     const targetTag = (e.target as HTMLElement | null)?.tagName
     if (targetTag === 'INPUT' || targetTag === 'TEXTAREA') {
@@ -435,10 +439,12 @@ async function main() {
   })
 
   window.addEventListener('keyup', (e) => {
+    playground.release(e.code)
     hero.onKeyUp(e.code)
   })
 
   window.addEventListener('blur', () => {
+    playground.clear()
     hero.clearInputs()
   })
 
@@ -449,18 +455,26 @@ async function main() {
       lightSample.bodyTint = 0xfff4e0
       lightSample.backLightIntensity = 0
     }
-    hero.update(deltaMs, lightSample, gallery.isEntranceGatePassable(), gallery.field.trunks)
+    const run=gallery.field.run
+    run.tick(deltaMs/1000,playground.steer())
+    if(run.active)hero.updateClimb(deltaMs,lightSample,run.x,run.y,run.vx,run.vy,run.grounded)
+    else hero.update(deltaMs, lightSample, gallery.isEntranceGatePassable(), gallery.field.trunks)
 
     const telemetry = hero.getTelemetry()
-    const nearest = mode === 'explore' ? interaction.findNearestHotspot(hero.x, hero.floorY) : null
+    const nearest = mode === 'explore' && !inField(hero.x) ? interaction.findNearestHotspot(hero.x, hero.floorY) : null
     gallery.updateHotspotIndicator(nearest)
     gallery.update(deltaMs, app.renderer, mode, telemetry)
 
     hero.characterRoot.scale.set(1 - .43 * gallery.field.amount)
-    chapter.update(mode === 'explore', gallery.isPatrolActive(), performance.now())
+    const now=performance.now()
+    chapter.update(mode === 'explore'&&!playground.occupied, gallery.isPatrolActive(), now)
+    playground.update(mode==='explore'&&!gallery.isPatrolActive(),now)
+    hud.root.classList.toggle('in-tower',playground.occupied)
+    hud.root.classList.toggle('in-meadow',inField(hero.x))
     const cam = gallery.getCameraState()
     const rect = app.canvas.getBoundingClientRect()
-    const activePrompt = mode === 'explore' ? (chapter.getPromptTarget(cam.x) ?? nearest) : null
+    const activePrompt = mode === 'explore' && !gallery.isPatrolActive() && !playground.occupied
+      ? (playground.prompt() ?? chapter.getPromptTarget(cam.x) ?? nearest) : null
     hud.updatePromptPosition(activePrompt, mode, rect, cam.x, cam.y, cam.zoom)
     hud.syncState(
       mode,

@@ -13,7 +13,8 @@ for (const x of [FIELD_LEFT, BOOTH, 989, FIELD_RIGHT]) {
 }
 assert.equal(canPlant(BOOTH, ROAD_TOP), false)
 assert.equal(canPlant(989, ROAD_TOP), true)
-assert.equal(groundLimit(1600), 280)
+assert.equal(groundLimit(1600), ROAD_TOP)
+assert.equal(groundLimit(FIELD_RIGHT+40), 280)
 console.log('Verified road, planting and booth boundaries.')
 
 const { trunkAt, resolveTreeMotion } = (await runnerImport('./src/nursery/treeCollision.ts')).module
