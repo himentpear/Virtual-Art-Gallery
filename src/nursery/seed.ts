@@ -1,5 +1,6 @@
 import { defineLevel } from './click/levels/levelApi'
 import { solveBFS } from './click/solver/BFSSolver'
+import { replayActions } from './click/core/Simulator'
 import type { Action, Direction, Level, MechanismConfig } from './click/core/types'
 import { GENERATOR_VERSION, type Plant } from './fieldTypes'
 
@@ -171,4 +172,13 @@ export function growthFor({seed,version=1}: Pick<Plant,'seed'|'version'>): Growt
     cache.set(key,growth)
   }
   return growth
+}
+
+// Accept any shortest solution, including paths different from the BFS example.
+export function isOptimalRun(plant: Pick<Plant,'seed'|'version'>, moves:string) {
+  if (!/^[FLR]{1,64}$/.test(moves)) return false
+  const {level,solution} = growthFor(plant)
+  if (moves.length !== solution.length) return false
+  const replay = replayActions(level,level.initialState,[...moves] as Action[])
+  return replay.valid && replay.won
 }

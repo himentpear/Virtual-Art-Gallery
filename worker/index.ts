@@ -10,12 +10,14 @@ export default {
       const owner = request.headers.get('X-Seed-Wallet') ?? ''
       if (!/^[0-9a-f-]{36}$/.test(owner) || Number(request.headers.get('Content-Length')) > 1024) return bad()
       const data = await request.json<Record<string, unknown>>().catch(() => null)
-      if (!data || typeof data.action !== 'string' || !['claim', 'plant', 'view'].includes(data.action)) return bad()
-      const name = typeof data.name === 'string' ? data.name.trim().slice(0, 16) : ''
+      if (!data || typeof data.action !== 'string' || !['claim', 'plant', 'view', 'optimal'].includes(data.action)) return bad()
+      const moves = typeof data.moves === 'string' ? data.moves : ''
+      if (data.action === 'optimal' && !/^[FLR]{1,64}$/.test(moves)) return bad()
+      const name = typeof data.name === 'string' ? data.name.trim().slice(0, 20) : ''
       const x = Number(data.x ?? 0), y = Number(data.y ?? 0), seed = Number(data.seed ?? 0), page = Number(data.page ?? 0)
       if (![x,y,seed,page].every(Number.isSafeInteger) || page < 0) return bad()
       const room = env.GALLERY_ROOM.getByName('main-hall-1')
-      const result = await room.field(owner, page, data.action, name || '匿名旅人', seed, x, y)
+      const result = await room.field(owner, page, data.action, name || '匿名旅人', seed, x, y, moves)
       return Response.json(result, { status: 'error' in result ? 409 : 200, headers: { 'Cache-Control': 'no-store' } })
     }
 

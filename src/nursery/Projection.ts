@@ -10,6 +10,9 @@ export class Projection {
   readonly element=document.createElement('section')
   private board=document.createElement('canvas')
   private states:GameState[]=[]
+  private moves=''
+  private submission=0
+  private retry=false
   private game?:Growth
   private last=0
   private changed=0
@@ -21,7 +24,7 @@ export class Projection {
   seed=0
   get visible(){return !this.element.hidden}
   get growing(){return performance.now()<this.readyAt}
-  constructor(){
+  constructor(private reward:(seed:number,moves:string)=>Promise<string>){
     const el=this.element
     el.hidden=true
     el.className='seed-projection'
@@ -32,7 +35,8 @@ export class Projection {
       <div class="seed-commands">
         <button data-key="L" title="左转 ←">↶</button><button data-key="F" title="前进 ↑">↑</button><button data-key="R" title="右转 →">↷</button>
         <button data-key="undo" title="撤回 Z">撤回</button><button data-key="reset">重来</button>
-      </div><div class="seed-step"></div><div class="seed-feedback" aria-live="polite"></div>`
+      </div><div class="seed-step"></div><div class="seed-feedback" aria-live="polite"></div>
+      <button data-key="retry" hidden>重试领取奖励</button>`
     el.querySelector('.seed-glass')!.append(this.board)
     el.addEventListener('click',e=>{
       const k=(e.target as HTMLElement).closest('button')?.dataset.key
@@ -67,6 +71,9 @@ export class Projection {
       this.seed=seed
       this.game=game
       this.states=[game.level.initialState]
+      this.moves=''
+      this.submission++
+      this.retry=false
       this.board.width=game.level.width*LOGICAL_TILE_SIZE
       this.board.height=game.level.height*LOGICAL_TILE_SIZE
       const circuit=this.element.querySelector<HTMLElement>('.seed-circuit')!
@@ -83,6 +90,20 @@ export class Projection {
     if(this.element.style.left)this.place(this.element.offsetLeft,this.element.offsetTop)
     this.tick(performance.now())
   }
+  private async submit(){
+    const id=++this.submission
+    this.retry=false
+    this.message='最短解达成 · 正在结算…'
+    try{
+      const result=await this.reward(this.seed,this.moves)
+      if(id===this.submission)this.message=result
+    }catch{
+      if(id===this.submission){
+        this.message='奖励未确认，请重试'
+        this.retry=true
+      }
+    }
+  }
   command(k:string){
     if(k==='hide'){this.element.hidden=true;return}
     if(k==='larger'||k==='smaller'){
@@ -94,13 +115,25 @@ export class Projection {
       return
     }
     if(this.growing||!this.game)return
+    if(k==='retry'){
+      if(this.retry)void this.submit()
+      return
+    }
     const state=this.states.at(-1)!
     if(k!=='undo'&&k!=='reset'&&(hasDestroyedRobot(state)||isAllRobotsExited(state)))return
     this.message=''
+    this.submission++
+    this.retry=false
     this.changed=0
     this.events=[]
-    if(k==='undo'&&this.states.length>1)this.states.pop()
-    if(k==='reset')this.states=[this.game.level.initialState]
+    if(k==='undo'&&this.states.length>1){
+      this.states.pop()
+      this.moves=this.moves.slice(0,-1)
+    }
+    if(k==='reset'){
+      this.states=[this.game.level.initialState]
+      this.moves=''
+    }
     if(['F','L','R'].includes(k)){
       const result=simulate(state,k as Action,this.game.level)
       if(!result.changed||!result.valid){
@@ -109,11 +142,16 @@ export class Projection {
           ?'闸门未开，先按下圆钮':'前方受阻，试试转向'
       } else {
         this.states.push(result.nextState)
+        this.moves+=k
         this.changed=performance.now()
         this.events=result.events
         const gate=result.events.find(e=>e.type==='gate_change' && e.gateId==='gate')
         if(result.failed)soundEngine.play('trap')
-        else if(result.won)soundEngine.play('clear')
+        else if(result.won){
+          soundEngine.play('clear')
+          if(this.moves.length===this.game.solution.length)void this.submit()
+          else this.message='挑战完成 · 再少 '+(this.moves.length-this.game.solution.length)+' 步可达最短解'
+        }
         else if(result.events.some(e=>e.type==='trap_crush')){
           this.message='箱子填平了刺坑，可以通过'
           soundEngine.play('crush')
@@ -169,7 +207,8 @@ export class Projection {
     const hint=stranded?'绿机被困，撤回到红机离开按钮前':
       gate?.open && pit && !pit.disarmed?'推动剩下的箱子填平刺坑':
       gate?.open || red.exited || green.exited?'同步移动，抵达同色旗帜':this.game.level.metadata.hintText
-    const info=left>4100?'种子萌发':left>1550?'寻找路径…':left>0?'剪枝 · 落叶':won?'全体抵达 · 挑战完成':
+    el.querySelector<HTMLButtonElement>('[data-key="retry"]')!.hidden=!this.retry
+    const info=left>4100?'种子萌发':left>1550?'寻找路径…':left>0?'剪枝 · 落叶':won?this.message:
       failed?'触碰尖刺！按 Z 撤回或重来':
       this.message||(left>-1800?'关卡生成完毕':hint||'同步移动，抵达同色旗帜')
     feedback.classList.toggle('failed',failed)

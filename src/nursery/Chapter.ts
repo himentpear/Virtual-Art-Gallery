@@ -2,13 +2,16 @@ import './field.css'
 import { soundEngine } from './click/SoundEngine'
 import {
   atBooth,
+  atBoard,
   BOOTH,
+  CREDIT_BOARD,
   FIELD_EXIT_END,
   FIELD_LEFT,
   FIELD_RIGHT,
   FIELD_TRANSITION_START,
   GENERATOR_VERSION,
   inField,
+  OPTIMAL_REWARD,
   PAGE_SIZE,
   PATH_Y,
   PRICE,
@@ -47,7 +50,8 @@ function printedTicket(ticket:Ticket){
 
 export class Chapter {
   readonly element=document.createElement('div')
-  readonly projection=new Projection()
+  readonly projection=new Projection((seed,moves)=>this.reward(seed,moves))
+  private queue=Promise.resolve()
   private panel=document.createElement('dialog')
   private state?:Meadow
   private page=0
@@ -94,7 +98,35 @@ export class Chapter {
     this.panel.addEventListener('close',()=>{this.shop=false})
   }
 
-  private async request(action:RequestData['action'],page=0){
+  // A completion can arrive during a forest refresh or a purchase. Apply wallet
+  // snapshots in order so an older balance never replaces a new one.
+  private sync(data:RequestData){
+    const next=this.queue.then(async()=>{
+      const state=await visit(data)
+      this.state=state
+      this.page=data.page
+      this.field.board.set(state.leaders)
+      this.field.setTrees(state.trees,data.action==='plant'?data.seed:undefined)
+      if(this.panel.open && this.panel.querySelector('.credit-list'))this.updateScores()
+      return state
+    })
+    this.queue=next.then(()=>{},()=>{})
+    return next
+  }
+
+  private async reward(seed:number,moves:string){
+    const state=await this.sync({action:'optimal',name:this.profile().name,seed,moves,page:this.page})
+    if(!state.awarded)return '最短解达成 · 本关奖励已领取'
+    soundEngine.play('unlock')
+    const pop=document.createElement('div')
+    pop.className='credit-pop'
+    pop.textContent='◆  +'+state.awarded+' Credit'
+    this.element.append(pop)
+    window.setTimeout(()=>pop.remove(),2300)
+    return '首次最短解 +'+state.awarded+' Credit · 余额 '+state.credits
+  }
+
+  private async request(action:'view'|'plant'|'claim',page=0){
     if(this.busy)return
     this.lastRead=performance.now()
     this.busy=true
@@ -103,13 +135,11 @@ export class Chapter {
     const x=Math.round(this.hero.x),y=Math.round(this.hero.floorY)
     try {
       if(action==='plant' && seed)growthFor({seed,version:GENERATOR_VERSION})
-      this.state=await visit({ action,page,name:this.profile().name,seed,x,y })
-      this.page=page
-      const plant=action==='plant'?this.state.stubs.find(p=>p.seed===seed):undefined
-      this.field.setTrees(this.state.trees,plant?.seed)
-      if(action==='claim' && this.state.ticket && this.visible){
+      const state=await this.sync({ action,page,name:this.profile().name,seed,x,y })
+      const plant=action==='plant'?state.stubs.find(p=>p.seed===seed):undefined
+      if(action==='claim' && state.ticket && this.visible){
         soundEngine.play('unlock')
-        this.ticket(this.state.ticket)
+        this.ticket(state.ticket)
       }
       if(plant){
         this.current=plant
@@ -119,7 +149,7 @@ export class Chapter {
       }
     }catch(e){
       this.error=e instanceof Error?e.message:'连接中断'
-      if(this.panel.open)this.panel.querySelector('p')!.textContent='领取失败，关闭后重试 · '+this.error
+      if(this.panel.open)this.panel.querySelector('p')!.textContent='同步失败，关闭后重试 · '+this.error
     }finally{this.busy=false}
   }
 
@@ -155,10 +185,35 @@ export class Chapter {
       <button class="paper-action" data-field="close">收好种子券　[E]</button>`)
     this.panel.prepend(printedTicket(ticket))
   }
+  private scores(){
+    this.show(`<small>风种放映所　/　${import.meta.env.DEV?'本机预览':'全服前十'}</small>
+      <h2>总 Credit 榜</h2>
+      <div class="credit-rank"></div>
+      <ol class="credit-list"></ol>
+      <p class="paper-hint">按当前余额排名，购买种子会扣除栽培值。<br>每关首次达成最短解，奖励 ${OPTIMAL_REWARD} Credit。</p>`)
+    this.updateScores()
+  }
+  private updateScores(){
+    const {rank,credits,leaders}=this.state!
+    this.panel.querySelector('.credit-rank')!.textContent='我的排名　第 '+rank+' 名　·　余额 '+credits+' Credit'
+    const list=this.panel.querySelector('.credit-list')!
+    const scroll=list.scrollTop
+    list.replaceChildren()
+    leaders.forEach((entry,i)=>{
+      const row=document.createElement('li')
+      if(i+1===rank)row.className='mine'
+      const name=document.createElement('bdi')
+      name.textContent=entry.name
+      row.append(String(i+1).padStart(2,'0'),name,entry.credits+' Credit')
+      list.append(row)
+    })
+    list.scrollTop=scroll
+  }
   private forest(){
     const data=this.state!
     this.show(`<small>SEED ARCHIVE　/　${data.credits} CREDIT</small><h2>票根与森林</h2>
       <p>个人票根 ${data.stubs.length} 张　·　田野里有 ${data.total} 棵树</p>
+      <button data-field="scores">总 Credit 榜　·　第 ${data.rank} 名</button>
       <div class="forest-list"></div><footer>
       <button data-field="newer" ${this.page?'':'disabled'}>上一片</button>
       第 ${this.page+1} 片
@@ -195,10 +250,12 @@ export class Chapter {
       if(this.state.ticket)this.ticket(this.state.ticket)
       else void this.request('claim')
     } else if(key==='archive') this.forest()
+    else if(key==='scores')this.scores()
     else if(key==='older'||key==='newer'){
       if(!this.busy)void this.request('view',this.page+(key==='older'?1:-1)).then(()=>{if(this.panel.open)this.forest()})
     } else if(key==='use'){
       if(atBooth(this.hero.x))this.booth()
+      else if(atBoard(this.hero.x,this.hero.floorY))this.scores()
       else if(this.state.ticket && this.hero.isGrounded)void this.request('plant')
       else if(this.projection.visible && this.near?.seed===this.projection.seed)this.projection.command('hide')
       else if(this.near)this.play(this.near)
@@ -281,6 +338,13 @@ export class Chapter {
         disabled: this.busy,
       }
     }
+    if(atBoard(x,y)){
+      return {
+        id:'field_credit', x:CREDIT_BOARD+88, hintY:ROAD_TOP-65,
+        promptText:'[E] 查看总 Credit 榜',
+        label:'当前余额 '+this.state.credits+' Credit · 第 '+this.state.rank+' 名',
+      }
+    }
     if (t) {
       return {
         id: 'field_plant_' + t.seed,
@@ -343,7 +407,9 @@ export class Chapter {
     // Preload once, including visits that go straight to the archive or planting.
     if(!this.lastRead)new Image().src=ticketTexture
     this.element.classList.toggle('near-grass',this.hero.floorY>PATH_Y || this.field.zoom>.6)
-    if(!this.lastRead || now-this.lastRead>18000 && !this.panel.open && !this.projection.growing)void this.request('view',this.page)
+    const scoresOpen=this.panel.open && !!this.panel.querySelector('.credit-list')
+    const interval=scoresOpen||atBoard(x,this.hero.floorY)?5000:18000
+    if(!this.lastRead || now-this.lastRead>interval && (!this.panel.open||scoresOpen) && !this.projection.growing)void this.request('view',this.page)
     this.near=this.field.nearTree
     this.resume.hidden=!this.current||this.projection.visible
     this.archive.disabled=!this.state

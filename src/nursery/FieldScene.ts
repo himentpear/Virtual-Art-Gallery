@@ -8,8 +8,9 @@ import type { HeroTelemetry } from '../types'
 import { TowerRun } from './TowerRun'
 import { PlayRoom } from './PlayRoom'
 import { WindArt, parachute } from './WindArt'
+import { CreditBoard } from './CreditBoard'
 import { drawLantern } from './Lantern'
-import { LANTERN } from './fieldTypes'
+import { atBoard, CREDIT_BOARD, LANTERN } from './fieldTypes'
 
 const clamp = (n: number) => Math.max(0, Math.min(1,n))
 const ramp = (a: number,b: number,n: number) => clamp((n-a)/(b-a))
@@ -149,6 +150,7 @@ export class FieldScene {
   readonly run=new TowerRun()
   readonly room=new PlayRoom()
   readonly art=new WindArt()
+  readonly board=new CreditBoard()
   endingAt=0
   endingSeed=0
   landingAt=0
@@ -227,8 +229,10 @@ export class FieldScene {
     c.save()
     c.translate(0,rise)
     this.art.draw(c,left,t,run,this.room)
+    this.board.draw(c,left,t)
     c.restore()
     let occluded=false
+    const reading=atBoard(heroX,floorY) && !run.active && !patrol
     for(const tree of this.trees){
       const p=tree.data
       const x=p.x-left
@@ -237,9 +241,11 @@ export class FieldScene {
       if(y>H+140) continue
       const inFront=p.y+rise>footY && !run.active
       tree.shadow(c,x,y)
-      if(run.active)c.globalAlpha=.42
-      tree.draw(inFront?mask:c,x,y,t,p===this.nearTree)
-      c.globalAlpha=1
+      const layer=inFront?mask:c
+      const nearBoard=reading && Math.abs(p.x-CREDIT_BOARD)<145
+      layer.globalAlpha=nearBoard?.18:run.active?.42:1
+      tree.draw(layer,x,y,t,!nearBoard && p===this.nearTree)
+      layer.globalAlpha=1
       if(inFront && Math.abs(p.x-footX)<106)occluded=true
     }
     if(occluded){

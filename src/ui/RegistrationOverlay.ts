@@ -236,7 +236,7 @@ export class RegistrationOverlay {
           <div class="reg-scroll reg-form-scroll">
             <div class="form-field">
               <div class="form-label-row">
-                <label class="form-label" for="reg-name-input">访客名称 <span class="opt-pill">展示于通行证</span></label>
+                <label class="form-label" for="reg-name-input">访客名称 <span class="opt-pill">通行证与公开积分榜</span></label>
                 <button type="button" class="inline-mini-btn" data-action="random-name">✦ 随机雅号</button>
               </div>
               <input

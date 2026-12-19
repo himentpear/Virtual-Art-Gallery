@@ -1,6 +1,7 @@
-import { canPlant, GENERATOR_VERSION, PRICE, PAGE_SIZE, type Meadow, type Plant } from './fieldTypes'
+import { canPlant, GENERATOR_VERSION, OPTIMAL_REWARD, PRICE, PAGE_SIZE, START_CREDITS, type Meadow, type Plant } from './fieldTypes'
+import { isOptimalRun } from './seed'
 
-export type RequestData = { action:'claim'|'plant'|'view'; page:number; name:string; seed?:number; x?:number; y?:number }
+export type RequestData = { action:'claim'|'plant'|'view'|'optimal'; page:number; name:string; seed?:number; x?:number; y?:number; moves?:string }
 
 export async function visit(data: RequestData):Promise<Meadow> {
   // Plain Vite has no Durable Objects. Keep preview tickets separate from the live wallet.
@@ -20,8 +21,19 @@ export async function visit(data: RequestData):Promise<Meadow> {
 
 function preview(data:RequestData):Meadow {
   const key='hall.field.preview.v1'
-  const state:Meadow=JSON.parse(localStorage.getItem(key) || 'null') ??
-    { ticket:null,credits:100,trees:[],stubs:[],total:0 }
+  const state:Meadow & {rewarded?:number[]}=JSON.parse(localStorage.getItem(key) || 'null') ??
+    { ticket:null,credits:START_CREDITS,trees:[],stubs:[],total:0 }
+  let awarded=0
+  if(data.action==='optimal'){
+    const plant=state.stubs.find(p=>p.seed===data.seed)
+    if(!plant || !isOptimalRun(plant,data.moves??''))throw Error('未通过最短解校验')
+    state.rewarded??=[]
+    if(!state.rewarded.includes(plant.seed)){
+      state.rewarded.push(plant.seed)
+      awarded=OPTIMAL_REWARD
+      state.credits+=awarded
+    }
+  }
   if(data.action==='claim' && !state.ticket) {
     if(state.total && state.credits<PRICE)throw Error('栽培值不足')
     if(state.total)state.credits-=PRICE
@@ -36,5 +48,5 @@ function preview(data:RequestData):Meadow {
   }
   if(data.action!=='view')localStorage.setItem(key,JSON.stringify(state))
   state.trees=state.stubs.slice(data.page*PAGE_SIZE,(data.page+1)*PAGE_SIZE)
-  return state
+  return {...state,awarded,rank:1,leaders:[{name:data.name,credits:state.credits}]}
 }

@@ -55,9 +55,10 @@ export class GalleryRoomDO extends DurableObject<Env> {
     return this.score ??= this.ctx.storage.kv.get<BellScore>('bells') ?? quiet()
   }
 
-  async field(owner: string, page: number, action: string, name: string, seed: number, x: number, y: number) {
+  async field(owner: string, page: number, action: string, name: string, seed: number, x: number, y: number, moves = '') {
     this.meadow ??= new MeadowStore(this.ctx.storage.sql)
-    return this.meadow.visit(owner, page, action, name, seed, x, y)
+    return this.ctx.storage.transactionSync(() =>
+      this.meadow!.visit(owner, page, action, name, seed, x, y, moves))
   }
 
   constructor(ctx: DurableObjectState, env: Env) {

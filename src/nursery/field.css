@@ -142,6 +142,21 @@
 .forest-list { max-height:45vh; overflow:auto; margin:15px 0 }
 .forest-list button { width:100%;text-align:left;border:0;border-bottom:1px dashed #766149 }
 .seed-dialog footer {display:flex; align-items:center; justify-content:space-between}
+.credit-list { padding:0; max-height:40dvh; overflow:auto; font-family:var(--font-pixel-mono) }
+.credit-list li { display:grid; grid-template-columns:2em 1fr auto; gap:.6em; padding:.55em; border-bottom:1px dashed #95623673 }
+.credit-list bdi { text-align:left; overflow-wrap:anywhere }
+.credit-list li:first-child { color:#913c1b; background:#ffc45880 }
+.credit-list .mine { box-shadow:inset 4px 0 #a63b1c; background-color:#ffd88280 }
+.credit-pop {
+  position:absolute; top:38%; left:50%; color:#fff09b; font:24px var(--font-pixel-mono);
+  text-shadow:2px 2px #542714,-1px -1px #542714,0 0 10px #f89223;
+  animation:credit-rise 2.2s steps(32) both;
+}
+@keyframes credit-rise {
+  from { opacity:0;transform:translate(-50%,20px) }
+  15%,70% { opacity:1;transform:translate(-50%,-12px) }
+  to { opacity:0;transform:translate(-50%,-55px) }
+}
 .seed-projection {
   --zoom:1;
   position:fixed; top:23%; right:6%;
