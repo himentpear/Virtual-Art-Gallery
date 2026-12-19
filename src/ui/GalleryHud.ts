@@ -14,6 +14,7 @@ export interface HudCallbacks {
   onClosePrologue: () => void
   onUnlockGateAndExplore: () => void
   onToggleAlwaysRun: () => void
+  onWestTour: () => void
   onSelectWing: (wing: CorridorWingId) => void
   onTogglePatrol: () => void
 }
@@ -72,6 +73,7 @@ export class GalleryHud {
 
       <nav class="wing-nav" aria-label="展厅长廊分区与运镜">
         <button class="wing-pill" data-action="wing-entrance">种子大厅</button>
+        <button class="wing-pill" data-action="west-tour">序言 · 权衡枯荣</button>
         <button class="wing-pill" data-action="wing-west">第一章 · 认领一颗种子</button>
         <button class="wing-pill active" data-action="wing-center">风车塔游乐场</button>
         <button class="wing-pill" data-action="wing-east">尾声 · 影子温室</button>
@@ -144,6 +146,7 @@ export class GalleryHud {
       else if (act === 'toggle-run') this.callbacks.onToggleAlwaysRun()
       else if (act === 'toggle-patrol') this.callbacks.onTogglePatrol()
       else if (act === 'wing-entrance') this.callbacks.onSelectWing('entrance')
+      else if (act === 'west-tour') this.callbacks.onWestTour()
       else if (act === 'wing-west') this.callbacks.onSelectWing('west')
       else if (act === 'wing-center') this.callbacks.onSelectWing('center')
       else if (act === 'wing-east') this.callbacks.onSelectWing('east')
@@ -365,7 +368,7 @@ export class GalleryHud {
           </p>
 
           <p class="pf-line pf-beat" data-beat="3">
-            机器是不知疲倦的园丁。它沿着每一条分叉摸索，在没有出口的迷途上轻轻落剪。那些被剪去的枝条并未真正消失，它们化作树冠间安静的留白，让唯一通向终点的光亮得以浮现。
+            BFS 沿着分叉寻找走得通的路。AI 则一次次改动关卡，再比较不同版本。前者回答「能不能过」，后者试着回答「怎样更值得玩」。
           </p>
 
           <p class="pf-line pf-question pf-beat" data-beat="4">
@@ -378,7 +381,7 @@ export class GalleryHud {
 
           <p class="pf-line pf-coda pf-beat" data-beat="6">
             每一关都是一粒微小的种子。<br />
-            规则予它生长的形骸，算法修剪它繁芜的歧路；<br />
+            栽培，是让规则从一颗种子里长出关卡。剪枝，是在可解的版本里挑选、再修改；<br />
             唯有当你俯身走入其中，那些原本冰冷的节点，才会在人类的凝视里，开出第一朵花。
           </p>
 
@@ -389,7 +392,7 @@ export class GalleryHud {
 
           <div class="pf-continue-prompt" data-role="prologue-continue">
             <span class="pf-caret">▸</span>
-            <span>按任意键或点击屏幕继续 · 回正镜头</span>
+            <span>按任意键或点击继续 · 沿右侧回廊前行</span>
           </div>
         </div>
 

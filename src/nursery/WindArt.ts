@@ -1,8 +1,7 @@
 import { createPixelSurface, mulberry32, px } from '../scene/PixelCanvasBuilder'
 import { light, stroke, type Brush } from './Landscape'
-import { BELLS, FIELD_PAD, ROAD_TOP, TOWER } from './fieldTypes'
-import { decks, flightSeeds, ROOF, type TowerRun } from './TowerRun'
-import type { PlayRoom } from './PlayRoom'
+import { FIELD_PAD, ROAD_TOP, TOWER, TOWER_Y } from './fieldTypes'
+import { flightSeeds, ROOF, type TowerRun } from './TowerRun'
 
 const ink='#382b36', cedar='#854535', ochre='#cb7743', gold='#ffbc60', ivory='#fff3bf', jade='#30847b'
 const base=ROAD_TOP+FIELD_PAD
@@ -116,7 +115,7 @@ function sails(c:Brush,t:number){
 }
 
 function platform(c:Brush,i:number,x:number,t:number,run:TowerRun){
-  const {kind,w,h}=decks[i]
+  const {kind,w,h}=run.course[i]
   let y=-h
   const life=run.crackLife(i)
   if(life<=0){
@@ -147,15 +146,8 @@ function platform(c:Brush,i:number,x:number,t:number,run:TowerRun){
     }
   }
   if(kind==='ferry'){
-    px(c,decks[i].x-46,y+4,92,2,'#454353')
-    for(const s of [-1,1])px(c,decks[i].x+s*44-2,y+2,4,6,ivory)
-  }
-  if(kind==='flag'){
-    const u=x+(x<0?-1:1)*(w/2-7)
-    px(c,u,y-34,2,34,ink)
-    pennant(c,u+2,y-34,t,i<=run.check?jade:'#ec633e')
-    light(c,u+2,y-34,14,'#ffdb7280')
-    spark(c,u,y-35,2)
+    px(c,run.course[i].x-46,y+4,92,2,'#454353')
+    for(const s of [-1,1])px(c,run.course[i].x+s*44-2,y+2,4,6,ivory)
   }
   const color=kind==='spring'?'#72ffc9':kind==='ferry'?'#65dcfd':kind==='crack'?'#ff8750':gold
   const l=x-w/2
@@ -194,55 +186,21 @@ export function parachute(c:Brush,x:number,y:number,t:number,open:number,drift:n
 
 export class WindArt {
   private frame=trestle()
-  scale=.34
-  draw(c:Brush,left:number,t:number,run:TowerRun,room:PlayRoom){
+  draw(c:Brush,left:number,t:number,run:TowerRun){
     const x=TOWER-left
-    for(let i=0;i<2;i++){
-      const u=BELLS[i]-left
-      const remaining=(room.score.notes[i]?.until??0)-Date.now()
-      const lit=remaining>0 || room.wind>0
-      const tint=i?'#82ffdb':'#ffd75c'
-      px(c,u-12,base-5,24,5,ink)
-      px(c,u-10,base-5,20,2,tint)
-      px(c,u-11,base-41,3,37,cedar)
-      px(c,u-12,base-42,25,3,ink)
-      px(c,u-12,base-42,25,1,gold)
-      const v=u+2+Math.sin(t*(lit?12:2))*(lit?6:1.5)
-      stroke(c,u+2,base-40,v,base-33,ink)
-      light(c,v,base-25,lit?33:16,tint+(lit?'bb':'66'))
-      px(c,v-7,base-32,14,12,ink)
-      px(c,v-5,base-33,10,13,tint)
-      px(c,v-8,base-23,16,3,cedar)
-      px(c,v-7,base-23,14,1,ivory)
-      px(c,v-1,base-20,3,4,gold)
-      pennant(c,u-10,base-48,t,i?jade:'#d5422e',16)
-      if(lit) {
-        spark(c,v,base-29,3)
-        px(c,u-12,base-54,24*Math.max(0,remaining)/6000,2,tint)
-        for(let j=0;j<20;j++){
-          const f=(t*.48+j*.173)%1
-          spark(c,u+f*(TOWER-BELLS[i]),base-20-Math.sin(f*3)*68+Math.sin(j*5)*9,j%2+1,tint)
-        }
-      }
-    }
     if(x>-200 && x<904){
       c.save()
-      c.translate(x,base)
-      px(c,-74*this.scale,0,150*this.scale,3,'#4825336b')
-      c.scale(this.scale,this.scale)
+      c.translate(x,TOWER_Y+FIELD_PAD)
+      px(c,-74,0,150,3,'#4825336b')
       c.drawImage(this.frame,-164,-ROOF)
       sails(c,t)
-      for(let i=0;i<decks.length;i++)platform(c,i,run.deckX(i)-TOWER,t,run)
+      for(let i=0;i<run.course.length;i++)platform(c,i,run.deckX(i)-TOWER,t,run)
       light(c,0,-32,32,'#ffcc696b')
-      if(room.wind>0)for(let n=0;n<46;n++){
-        const f=(t*.88+n*.031)%1
-        spark(c,Math.cos(f*9+n)*44,-f*170,2,'#95ffe4')
-      }
       if(run.phase==='climb' && run.grounded && run.next>0){
         const i=run.next
-        const u=run.deckX(i)-TOWER,v=-decks[i].h-12+Math.sin(t*5)*2
+        const u=run.deckX(i)-TOWER,v=-run.course[i].h-12+Math.sin(t*5)*2
         light(c,u,v,19,'#ffdc85a5')
-        if(decks[i].kind!=='spring')for(const s of [-1,1]){
+        if(run.course[i].kind!=='spring')for(const s of [-1,1]){
           stroke(c,u,v,u+s*5,v-5,ink,3)
           stroke(c,u,v,u+s*5,v-5,ivory,2)
         }
@@ -251,7 +209,7 @@ export class WindArt {
     }
     if(run.phase==='glide')flightSeeds.forEach(({x,h},i)=>{
       if(run.collected.has(i))return
-      const u=x-left,v=base-h-13
+      const u=x-left,v=TOWER_Y+FIELD_PAD-h-13
       light(c,u,v,23,'#fff39acc')
       for(let j=-6;j<=6;j++)px(c,u-Math.floor((6-Math.abs(j))*.73),v+j,1+2*Math.floor((6-Math.abs(j))*.73),1,ochre)
       spark(c,u,v,4)
@@ -263,40 +221,5 @@ export class WindArt {
     px(c,sign-16,base-32,33,12,cedar)
     px(c,sign-12,base-27,22,2,ivory)
     for(const s of [-1,1])stroke(c,sign+11,base-27,sign+6,base-27+s*4,ivory,2)
-  }
-  visitors(c:Brush,left:number,t:number,run:TowerRun,room:PlayRoom){
-    for(const peer of room.peers.values()){
-      const climbing=peer.activeMode==='climb'||peer.activeMode==='roof'
-      const u=Math.round((climbing?TOWER+(peer.u-TOWER)*this.scale:peer.u)-left)
-      const v=Math.round(base+(peer.v-ROAD_TOP)*(climbing?this.scale:1))
-      const glide=peer.activeMode==='glide'
-      if(u< -40||u>744 || v<0 || v>400+run.scroll)continue
-      if(glide)parachute(c,u,v,t,1,0)
-      const hue=peer.passId.charCodeAt(0)*37%360
-      const coat='hsl('+hue+',65%,58%)',step=peer.clipId==='idle'?0:Math.round(Math.sin(t*15)*3)
-      c.save()
-      c.translate(u,v)
-      if(peer.facing==='left')c.scale(-1,1)
-      px(c,-6,-16,12,12,ink)
-      px(c,-5,-15,10,9,coat)
-      px(c,-8,-27,16,12,ink)
-      px(c,-5,-24,12,8,'#ffe1af')
-      px(c,3,-22,2,3,ink)
-      px(c,-9,-29,16,6,coat)
-      px(c,-10,-25,20,2,ink)
-      px(c,-6,-16,13,2,ivory)
-      px(c,-5+step,-5,4,5,ink)
-      px(c,2-step,-5,4,5,ink)
-      c.restore()
-      c.save()
-      c.fillStyle='#192335db'
-      c.font='10px sans-serif'
-      c.textAlign='center'
-      const top=v-(glide?82:46)
-      c.fillRect(u-34,top,68,13)
-      c.fillStyle=ivory
-      c.fillText(peer.name.slice(0,8),u,top+10,64)
-      c.restore()
-    }
   }
 }

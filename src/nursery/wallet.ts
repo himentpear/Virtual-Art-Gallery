@@ -1,8 +1,16 @@
+import { recordOutcome, verifyTreeRun } from './treeRecords'
 import { canPlant, GENERATOR_VERSION, PRICE, PAGE_SIZE, type Meadow, type Plant } from './fieldTypes'
 
-export type RequestData = { action:'claim'|'plant'|'view'; page:number; name:string; seed?:number; x?:number; y?:number }
+export type RequestData = { action:'claim'|'plant'|'view'|'record'; page:number; name:string; seed?:number; x?:number; y?:number; tape?:string; attempt?:string }
 
-export async function visit(data: RequestData):Promise<Meadow> {
+let queue:Promise<unknown>=Promise.resolve()
+export function visit(data: RequestData):Promise<Meadow> {
+  const job=queue.then(()=>send(data))
+  queue=job.catch(()=>{})
+  return job
+}
+
+async function send(data: RequestData):Promise<Meadow> {
   // Plain Vite has no Durable Objects. Keep preview tickets separate from the live wallet.
   if (import.meta.env.DEV) return preview(data)
   const key='hall.field.wallet.v1'
@@ -34,7 +42,18 @@ function preview(data:RequestData):Meadow {
     state.ticket=null
     state.total++
   }
+  let record:Meadow['record']
+  if(data.action==='record') {
+    const tree=state.stubs.find(p=>p.seed===data.seed)
+    if(!tree)throw Error('找不到预览树')
+    const moves=verifyTreeRun(tree.seed,tree.version??1,data.tape??'')
+    if(moves===null)throw Error('未能重放出有效通关')
+    const outcome=recordOutcome(tree.best??null,!!tree.best,moves)
+    if(!tree.best || moves<tree.best.moves)tree.best={name:data.name,moves,at:Date.now()}
+    state.credits+=outcome.reward
+    record={seed:tree.seed,best:tree.best!,...outcome}
+  }
   if(data.action!=='view')localStorage.setItem(key,JSON.stringify(state))
   state.trees=state.stubs.slice(data.page*PAGE_SIZE,(data.page+1)*PAGE_SIZE)
-  return state
+  return {...state,record}
 }

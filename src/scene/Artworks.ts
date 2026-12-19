@@ -1,3 +1,4 @@
+import { makeWestPaintings } from './WestPaintings'
 import type { ArtworkId, ArtworkInspectionData } from '../types'
 import { bayer4, createPixelSurface, lerpColor, mulberry32, px } from './PixelCanvasBuilder'
 
@@ -17,7 +18,7 @@ export interface GeneratedArtworks {
   eastRightCanvas: HTMLCanvasElement
   waterfallZones: Array<{ x: number; y: number; w: number; h: number }>
   starPoints: Array<{ x: number; y: number; phase: number; color: string }>
-  westShimmerPoints: Array<{ x: number; y: number; phase: number; color: string }>
+  west: ReturnType<typeof makeWestPaintings>
   eastEmberPoints: Array<{ x: number; y: number; phase: number }>
   inspections: Record<ArtworkId, ArtworkInspectionData>
 }
@@ -362,223 +363,6 @@ function toUpscaledDataUrl(canvas: HTMLCanvasElement, factor = 4): string {
   ctx.imageSmoothingEnabled = false
   ctx.drawImage(canvas, 0, 0, up.width, up.height)
   return up.toDataURL('image/png')
-}
-
-function paintWestObservatoryMasterpiece(): {
-  canvas: HTMLCanvasElement
-  shimmerPoints: Array<{ x: number; y: number; phase: number; color: string }>
-} {
-  const W = 96
-  const H = 168
-  const surf = createPixelSurface(W, H)
-  const { ctx } = surf
-  const rand = mulberry32(6142)
-
-  // Deep indigo-cyan night sky
-  for (let y = 0; y < H; y++) {
-    const t = y / (H - 1)
-    for (let x = 0; x < W; x++) {
-      const d = bayer4(x, y) * 0.05
-      const tt = Math.min(1, t + d)
-      const col =
-        tt < 0.62
-          ? lerpColor([9, 17, 46], [24, 52, 98], tt / 0.62)
-          : lerpColor([24, 52, 98], [16, 40, 74], (tt - 0.62) / 0.38)
-      px(ctx, x, y, 1, 1, col)
-    }
-  }
-
-  const shimmerPoints: Array<{ x: number; y: number; phase: number; color: string }> = []
-  for (let i = 0; i < 64; i++) {
-    const sx = Math.floor(rand() * W)
-    const sy = Math.floor(rand() * 102)
-    const col = rand() > 0.65 ? '#e6fbff' : rand() > 0.35 ? '#9cd8ff' : '#6fa0d6'
-    px(ctx, sx, sy, 1, 1, col)
-    if (i % 4 === 0) {
-      shimmerPoints.push({ x: sx, y: sy, phase: rand() * Math.PI * 2, color: '#fff3c4' })
-    }
-  }
-
-  // Golden celestial astrolabe rings behind clocktower
-  const acx = 48
-  const acy = 58
-  for (let angle = 0; angle < 360; angle += 2) {
-    const rad = (angle * Math.PI) / 180
-    for (const r of [24, 32, 37]) {
-      const rx = Math.round(acx + Math.cos(rad) * r)
-      const ry = Math.round(acy + Math.sin(rad) * r * 0.92)
-      if (rx >= 0 && rx < W && ry >= 0 && ry < 118) {
-        const col = r === 32 ? '#ffd982' : r === 37 ? '#a38249' : '#c99f54'
-        px(ctx, rx, ry, 1, 1, col)
-      }
-    }
-    if (angle % 30 === 0) {
-      const sx = Math.round(acx + Math.cos(rad) * 32)
-      const sy = Math.round(acy + Math.sin(rad) * 29)
-      if (sx >= 1 && sx < W - 1 && sy >= 1 && sy < 118) {
-        px(ctx, sx, sy, 2, 2, '#fff0b3')
-        shimmerPoints.push({ x: sx, y: sy, phase: angle * 0.08, color: '#ffe594' })
-      }
-    }
-  }
-  // Diagonal celestial orbit arc
-  for (let i = -40; i <= 40; i++) {
-    const ox = acx + i
-    const oy = Math.round(acy + i * 0.36 - Math.cos(i * 0.05) * 6)
-    if (ox >= 0 && ox < W && oy >= 0 && oy < 110) {
-      px(ctx, ox, oy, 1, 1, '#9be8ff')
-    }
-  }
-
-  // Sea stack cliff rising from tidal sea (y = 84..144)
-  for (let y = 84; y < 146; y++) {
-    const row = y - 84
-    const hw = Math.round(14 + row * 0.34 + Math.sin(row * 0.35) * 2)
-    for (let dx = -hw; dx <= hw; dx++) {
-      const col = dx < -hw * 0.2 ? '#29395e' : dx > hw * 0.3 ? '#101830' : '#1b2647'
-      px(ctx, 48 + dx, y, 1, 1, col)
-    }
-  }
-
-  // Gothic Clocktower on sea stack (x = 37..59, y = 28..96)
-  px(ctx, 40, 50, 16, 46, '#233154')
-  px(ctx, 40, 50, 7, 46, '#394f7a')
-  px(ctx, 37, 46, 22, 5, '#19223d')
-  // Tower pointed spire & turrets
-  for (let i = 0; i < 20; i++) {
-    const hw = Math.max(1, Math.round(10 * (1 - i / 20)))
-    px(ctx, 48 - hw, 46 - i, hw * 2, 1, i > 12 ? '#809ec4' : '#2a3a61')
-  }
-  px(ctx, 47, 22, 2, 6, '#ffe596')
-  // Glowing golden clockface
-  for (let dy = -5; dy <= 5; dy++) {
-    for (let dx = -5; dx <= 5; dx++) {
-      const d = Math.hypot(dx, dy)
-      if (d <= 5.2) {
-        px(ctx, 48 + dx, 60 + dy, 1, 1, d > 3.8 ? '#c79748' : d < 1.5 ? '#ffffff' : '#ffdf88')
-      }
-    }
-  }
-  px(ctx, 48, 57, 1, 3, '#2b2438')
-  px(ctx, 48, 60, 3, 1, '#2b2438')
-  // Warm arched windows along lower tower
-  for (const wy of [72, 82]) {
-    px(ctx, 46, wy, 4, 5, '#ffd478')
-  }
-
-  // Bioluminescent tidal waves at bottom (y = 128..168)
-  for (let y = 128; y < H; y++) {
-    const t = (y - 128) / (H - 128)
-    for (let x = 0; x < W; x++) {
-      const wave = Math.sin(x * 0.14 + y * 0.35) * 0.5 + 0.5
-      const col =
-        wave > 0.78 && t > 0.2
-          ? '#8bf5ff'
-          : wave > 0.58
-            ? lerpColor([20, 68, 108], [52, 152, 178], t)
-            : lerpColor([10, 28, 58], [14, 42, 82], t)
-      px(ctx, x, y, 1, 1, col)
-      if (wave > 0.88 && (x + y) % 9 === 0) {
-        shimmerPoints.push({ x, y, phase: (x + y) * 0.25, color: '#b8ffff' })
-      }
-    }
-  }
-  // Sea foam spray around cliff base
-  px(ctx, 24, 140, 48, 3, '#aef9ff')
-  px(ctx, 28, 143, 40, 2, '#5cc6e3')
-
-  return { canvas: surf.canvas, shimmerPoints }
-}
-
-function paintWestForestSidePainting(): HTMLCanvasElement {
-  const W = 56
-  const H = 34
-  const surf = createPixelSurface(W, H)
-  const { ctx } = surf
-  const rand = mulberry32(3190)
-
-  // Emerald-teal deep forest backdrop
-  for (let y = 0; y < H; y++) {
-    const t = y / (H - 1)
-    px(ctx, 0, y, W, 1, lerpColor([12, 34, 38], [26, 70, 66], t))
-  }
-  // Slanted forest sunbeams
-  for (let y = 0; y < H; y++) {
-    const bx = 22 + Math.floor(y * 0.35)
-    for (let dx = -6; dx <= 6; dx++) {
-      if (bx + dx >= 0 && bx + dx < W && bayer4(bx + dx, y) > Math.abs(dx) / 7) {
-        px(ctx, bx + dx, y, 1, 1, '#5fb89c')
-      }
-    }
-  }
-  // Ancient tree trunks left & right
-  for (const [tx, tw] of [
-    [2, 5],
-    [11, 3],
-    [41, 4],
-    [49, 6],
-  ]) {
-    px(ctx, tx, 0, tw, H - 6, '#122124')
-    px(ctx, tx + 1, 0, 1, H - 6, '#264446')
-  }
-  // Canopy foliage dots
-  for (let i = 0; i < 42; i++) {
-    const lx = Math.floor(rand() * W)
-    const ly = Math.floor(rand() * 14)
-    px(ctx, lx, ly, 3, 2, rand() > 0.5 ? '#22594f' : '#3a8770')
-  }
-  // Forest pool & moss bank
-  px(ctx, 0, 26, W, 8, '#173836')
-  px(ctx, 14, 28, 28, 5, '#2b6b70')
-  px(ctx, 18, 29, 18, 2, '#7ce6da')
-  // Luminous silver-white stag standing near pool (center-right)
-  px(ctx, 30, 21, 7, 4, '#d9f2f2') // body
-  px(ctx, 30, 25, 1, 3, '#b8d9db')
-  px(ctx, 32, 25, 1, 3, '#b8d9db')
-  px(ctx, 35, 25, 1, 3, '#b8d9db')
-  px(ctx, 28, 17, 3, 5, '#e8ffff') // neck & head
-  px(ctx, 27, 17, 2, 1, '#ffffff')
-  // Antlers
-  px(ctx, 29, 14, 1, 3, '#fff0c2')
-  px(ctx, 27, 13, 2, 1, '#fff0c2')
-  px(ctx, 30, 13, 2, 1, '#fff0c2')
-
-  return surf.canvas
-}
-
-function paintWestAuroraSidePainting(): HTMLCanvasElement {
-  const W = 56
-  const H = 34
-  const surf = createPixelSurface(W, H)
-  const { ctx } = surf
-
-  for (let y = 0; y < H; y++) {
-    px(ctx, 0, y, W, 1, lerpColor([10, 14, 38], [22, 32, 68], y / H))
-  }
-  // Emerald & violet aurora ribbons
-  for (let x = 0; x < W; x++) {
-    const waveY = Math.round(8 + Math.sin(x * 0.16) * 3)
-    for (let dy = 0; dy < 8; dy++) {
-      const col = dy < 3 ? '#c47dff' : dy < 6 ? '#5ef2c0' : '#2a8f88'
-      if (bayer4(x, waveY + dy) > dy / 9) {
-        px(ctx, x, waveY + dy, 1, 1, col)
-      }
-    }
-  }
-  // Snowy mountain peaks
-  for (let x = 0; x < W; x++) {
-    const mh = Math.round(18 + Math.abs(Math.sin(x * 0.12)) * 5 - Math.cos(x * 0.22) * 3)
-    px(ctx, x, mh, 1, H - mh, '#1c2b4a')
-    if (mh < 19) px(ctx, x, mh, 1, 2, '#d4ebff')
-  }
-  // Mirror fjord water at bottom
-  for (let y = 25; y < H; y++) {
-    px(ctx, 0, y, W, 1, '#11223d')
-    for (let x = 6; x < W - 6; x += 5) {
-      if ((x + y) % 2 === 0) px(ctx, x, y, 2, 1, y < 29 ? '#4cd4ac' : '#7365bd')
-    }
-  }
-  return surf.canvas
 }
 
 function paintEastSanctuaryMasterpiece(): {
@@ -957,9 +741,7 @@ export function generateAllArtworks(): GeneratedArtworks {
   const center = paintCenterMasterpiece()
   const leftCanvas = paintLeftBridgePainting()
   const rightCanvas = paintRightDuskPainting()
-  const westCenter = paintWestObservatoryMasterpiece()
-  const westLeftCanvas = paintWestForestSidePainting()
-  const westRightCanvas = paintWestAuroraSidePainting()
+  const west = makeWestPaintings()
   const eastCenter = paintEastSanctuaryMasterpiece()
   const eastLeftCanvas = paintEastHarvestSidePainting()
   const eastRightCanvas = paintEastAlchemySidePainting()
@@ -972,15 +754,15 @@ export function generateAllArtworks(): GeneratedArtworks {
     centerCanvas: center.canvas,
     leftCanvas,
     rightCanvas,
-    westCenterCanvas: westCenter.canvas,
-    westLeftCanvas,
-    westRightCanvas,
+    westCenterCanvas: west.center,
+    westLeftCanvas: west.left,
+    westRightCanvas: west.right,
     eastCenterCanvas: eastCenter.canvas,
     eastLeftCanvas,
     eastRightCanvas,
     waterfallZones: center.waterfallZones,
     starPoints: center.starPoints,
-    westShimmerPoints: westCenter.shimmerPoints,
+    west,
     eastEmberPoints: eastCenter.emberPoints,
     inspections: {
       center_painting: {
@@ -1030,48 +812,42 @@ export function generateAllArtworks(): GeneratedArtworks {
       },
       west_center_painting: {
         id: 'west_center_painting',
-        title: '《星轨钟楼与潮汐海》',
-        englishTitle: 'Astral Clocktower Above the Bioluminescent Tide',
-        artist: '奥利弗 · 赛勒斯 (Oliver Cyrus)',
-        era: '星历 741 年 · 西翼主展画',
-        medium: '深海青金石彩与金箔星轨绘板',
-        dimensions: '360 × 620 cm（西翼星象大厅）',
-        description:
-          '耸立于海蚀孤岩之上的古老天文钟楼，背后悬浮着黄金星象仪轨道环，夜晚涨潮时的荧光浪花与星辉交相辉映。',
-        curatorialNote:
-          '西翼天窗专门调整了冷青色透光格栅，与钟楼表盘的琥珀余晖在地面石砖上形成锐利的水波倒影。',
-        canvasDataUrl: toUpscaledDataUrl(westCenter.canvas, 3),
-        accentColor: '#76e0ff',
+        title: '《值得走的路》',
+        englishTitle: 'The Path Worth Taking',
+        artist: '栽培与剪枝',
+        era: '第一展厅 · 权衡枯荣',
+        medium: '程序生成像素动画',
+        dimensions: '120 × 168 px',
+        description: '蓝绿色的光从下方入口逐层扩散，三座迷宫渐次亮起。',
+        curatorialNote: '沿金色的线回望，试着找出通往星光的那条路。',
+        canvasDataUrl: toUpscaledDataUrl(west.center, 4),
+        accentColor: '#66efd8',
       },
       west_left_plaque: {
         id: 'west_left_plaque',
-        title: '《沉眠森域之鹿》',
-        englishTitle: 'Silver Stag of the Slumbering Glade',
-        artist: '菲娜 · 洛林 (Fina Lorin)',
-        era: '星历 735 年 · 西翼林间展位',
-        medium: '孔雀石绿釉像素木版',
-        dimensions: '165 × 105 cm（西翼左侧）',
-        description:
-          '晨光穿透古木枝桠洒落在幽绿林泉边，传说中守护森林记忆的银角白鹿正驻足倾听水波声。',
-        curatorialNote:
-          '画框下方的光感导览屏模拟了林间苔藓与微光孢子的呼吸频率。',
-        canvasDataUrl: toUpscaledDataUrl(westLeftCanvas, 6),
-        accentColor: '#6be6c1',
+        title: '《第一场春雨》',
+        englishTitle: 'First Rain',
+        artist: '栽培与剪枝',
+        era: '第一展厅 · 权衡枯荣',
+        medium: '程序生成像素动画',
+        dimensions: '100 × 80 px',
+        description: '雨穿过群山与荒地，一粒种子在微光中生根。',
+        curatorialNote: '同一片土地上，权重改变了哪一粒种子先发芽。',
+        canvasDataUrl: toUpscaledDataUrl(west.left, 4),
+        accentColor: '#a3edbb',
       },
       west_right_plaque: {
         id: 'west_right_plaque',
-        title: '《极光冰峡》',
-        englishTitle: 'Aurora Curtain Over the Frozen Fjord',
-        artist: '海因里希 · 诺德 (Heinrich Nord)',
-        era: '星历 739 年 · 西翼极夜展位',
-        medium: '寒境冰晶矿粉像素画',
-        dimensions: '165 × 105 cm（西翼右侧）',
-        description:
-          '翠绿与紫罗兰交织的极光幕布悬于雪峰峡湾之上，冰面如同天然黑曜石镜面般映出天穹流光。',
-        curatorialNote:
-          '此画作的镜面海湾构图恰好与展厅地面黑曜石石砖的反光特性彼此映照。',
-        canvasDataUrl: toUpscaledDataUrl(westRightCanvas, 6),
-        accentColor: '#9b9eff',
+        title: '《剪枝与盛放》',
+        englishTitle: 'Pruning and Bloom',
+        artist: '栽培与剪枝',
+        era: '第一展厅 · 权衡枯荣',
+        medium: '程序生成像素动画',
+        dimensions: '100 × 80 px',
+        description: '暮光里，伸向两侧的枝条落下，树冠开出一片花。',
+        curatorialNote: '修去重复的分枝，为留下的花朵腾出空间。',
+        canvasDataUrl: toUpscaledDataUrl(west.right, 4),
+        accentColor: '#ffae7e',
       },
       east_center_painting: {
         id: 'east_center_painting',

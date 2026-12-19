@@ -1,86 +1,75 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { runnerImport } from 'vite'
-const load=async path=>(await runnerImport('./src/nursery/'+path+'.ts')).module
-const {TOWER,ROAD_TOP,PATH_Y,BELLS,canPlant}=await load('fieldTypes')
-const {TowerRun,decks,flightSeeds}=await load('TowerRun')
-const {ring,quiet}=await load('BellScore')
-for(const x of [TOWER,...BELLS]){
-  assert.equal(canPlant(x,ROAD_TOP),false)
-  assert.equal(canPlant(x,PATH_Y+20),true)
-}
-for(const x of [960,1280,1360,1570,1810])assert.equal(canPlant(x,PATH_Y),true)
-const score=quiet()
-assert.ok(ring(score,'a',0,1000))
-assert.ok(!ring(score,'a',0,1100))
-ring(score,'a',1,2000)
-assert.equal(score.windUntil,0)
-ring(score,'b',0,8100)
-assert.equal(score.windUntil,0)
-ring(score,'a',1,9000)
-assert.equal(score.windUntil,33000)
 
-function climb(dt,delay,wind=false) {
-  const events=[],r=new TowerRun(e=>events.push(e))
-  const tick=(dir=0)=>r.tick(dt,dir)
-  r.start(wind)
-  if(wind){
-    for(let t=0;t<2;t+=dt)tick()
-    assert.equal(r.stand,3)
+const load=async path=>(await runnerImport('./src/nursery/'+path+'.ts')).module
+const {TOWER,TOWER_Y,TOWER_ENTRY_X,TOWER_ENTRY_HALF,TOWER_ENTRY_DEPTH,PATH_Y,WALK_TOP,atTower,canPlant}=await load('fieldTypes')
+const {TowerRun,TOWER_STEP,decks,flightSeeds}=await load('TowerRun')
+const {selectWindCourse,verifyWindCourse,replayWindCourse,windCandidate}=await load('WindCourse')
+
+assert.equal(TOWER_Y,WALK_TOP)
+assert.ok(atTower(TOWER_ENTRY_X,TOWER_Y))
+assert.ok(decks[1].x+decks[1].w/2 < -54, "first shelf must not overlap the cabin eave")
+assert.equal(atTower(TOWER_ENTRY_X,PATH_Y),false,'walking down the middle must not enter the tower')
+assert.equal(atTower(TOWER_ENTRY_X,TOWER_Y-90),false,'no entrance from the roof')
+assert.equal(atTower(TOWER_ENTRY_X,TOWER_Y+TOWER_ENTRY_DEPTH+1),false)
+assert.equal(canPlant(TOWER_ENTRY_X,TOWER_Y),false)
+assert.equal(canPlant(TOWER,PATH_Y+20),true)
+assert.equal(canPlant(1660,PATH_Y),true,'old tower footprint is free')
+
+const levels=new Set()
+for(let i=0;i<64;i++){
+  const seed=(i*2654435761+4242)>>>0
+  const r=selectWindCourse(seed)
+  assert.equal(r.source,'generated','fallback not expected in frozen test set')
+  assert.equal(r.certificate.status,'solvable')
+  assert.ok(replayWindCourse(r.course,r.certificate),'certificate must replay on runtime physics')
+  assert.deepEqual(r.course.map(d=>d.kind),decks.map(d=>d.kind))
+  assert.deepEqual(r.course.at(-1),decks.at(-1),'roof surface still matches artwork')
+  levels.add(JSON.stringify(r.course))
+}
+assert.equal(levels.size,64)
+assert.deepEqual(selectWindCourse(4242),selectWindCourse(4242))
+assert.equal(verifyWindCourse(decks,0).reason,'budget')
+const impossible=decks.map((d,i)=>i?{...d,h:d.h+950}:d)
+assert.equal(verifyWindCourse(impossible).status,'unverified')
+
+for(const x of [TOWER_ENTRY_X-TOWER_ENTRY_HALF,TOWER_ENTRY_X,TOWER_ENTRY_X+TOWER_ENTRY_HALF]) {
+  for(const y of [TOWER_Y,TOWER_Y+TOWER_ENTRY_DEPTH]) {
+    const run=new TowerRun(()=>{},windCandidate(4242))
+    run.start(x,y)
+    assert.equal(run.y,y)
+    run.jump()
+    run.tick(.92,0)
+    assert.equal(run.stand,1,'shoulder entry must land first shelf')
+    run.drop()
+    run.tick(1.4,0)
+    assert.equal(run.phase,'walk')
+    assert.equal(run.y,y)
   }
-  for(let t=0;t<delay;t+=dt)tick()
-  while(r.phase==='climb'){
-    let dest=r.stand+1
-    const source=r.stand
-    r.jump()
-    // Only directional input and jumps. No direct changes to height, speed or flags.
-    for(let t=0;t<2.6;t+=dt){
-      const dx=r.deckX(dest)-r.x
-      tick(Math.abs(dx)>dt*168?Math.sign(dx):0)
-      if(r.grounded){
-        assert.equal(r.stand,dest,'missed jump '+source+' -> '+dest+' at '+dt+' with delay '+delay)
-        if(decks[dest].kind==='spring'){
-          dest++
-          for(let f=0;f<1.3;f+=dt)tick()
-          assert.equal(r.stand,dest,'spring assist missed flag')
-        }
-        break
-      }
-    }
-    assert.equal(r.stand,dest)
+}
+const input=selectWindCourse(4242)
+for(const step of [TOWER_STEP,2*TOWER_STEP,4*TOWER_STEP]){
+  const events=[]
+  const r=new TowerRun(e=>events.push(e),input.course)
+  r.start()
+  for(const op of input.certificate.tape){
+    if(op.jump)r.jump()
+    r.tick(TOWER_STEP,op.dir)
   }
   assert.equal(r.phase,'roof')
-  assert.equal(events.filter(e=>e==='spring').length,wind?1:2)
-  assert.equal(events.filter(e=>e==='flag').length,3)
-  for(let t=0;t<1;t+=dt)tick(1)
-  assert.equal(r.phase,'roof')
+  assert.equal(events.filter(e=>e==='spring').length,2)
   r.jump()
-  for(let t=0;t<10 && r.active;t+=dt){
-    const seed=flightSeeds.find((s,i)=>!r.collected.has(i)&&s.h<r.h+18)
-    tick(seed?Math.sign(seed.x-r.x-r.vx*.14):0)
+  assert.equal(r.phase,'glide')
+  for(let i=0;i<Math.ceil(13/step)&&r.active;i++){
+    const seed=flightSeeds.find((s,j)=>!r.collected.has(j)&&s.h<r.h+18)
+    r.tick(step,seed?Math.sign(seed.x-r.x-r.vx*.14):0)
   }
   assert.equal(r.phase,'walk')
-  assert.equal(r.scroll,0)
-  assert.ok(r.collected.size>=5,'missed seeds '+r.collected.size)
-  assert.equal(events.filter(e=>e==='land').length,1)
+  assert.equal(r.y,TOWER_Y)
+  assert.ok(r.collected.size>=5,'the parachute pickup route must remain usable')
 }
-for(const dt of [1/120,1/60,1/30,.05])for(let i=0;i<12;i++)climb(dt,i*.3)
-climb(1/60,0,true)
-const events=[],r=new TowerRun(e=>events.push(e))
-r.start(true)
-for(let t=0;t<2;t+=.02)r.tick(.02,0)
-r.tick(.25,1)
-assert.equal(r.grounded,false)
-r.jump()
-r.tick(.02,1)
-assert.ok(r.vy>0,'coyote time')
-for(let t=0;t<1.7;t+=.02)r.tick(.02,0)
-assert.ok(events.includes('recover'))
-assert.equal(r.stand,3)
-r.exit()
-r.start()
-r.jump()
-r.tick(.52,-1)
-r.jump()
-r.tick(.16,0)
-assert.ok(r.vy>0,'buffered jump')
-console.log('Verified planting lanes, two-person timing, 49 complete tower runs, flags, glide, coyote time and buffered input.')
+for(const source of ['src/nursery/Playground.ts','src/nursery/WindArt.ts','worker/GalleryRoomDO.ts']){
+  assert.doesNotMatch(readFileSync(source,'utf8'),/合奏|wind-join|type:\s*['"]chord['"]|type:\s*['"]bell['"]/)
+}
+console.log('Passed: 64 distinct procedural layouts and exact BFS replays; shoulder entry, blocked roof entry, spring launches, parachute pickups, and removal of ensemble handlers.')

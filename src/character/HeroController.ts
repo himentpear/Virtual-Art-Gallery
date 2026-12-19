@@ -463,11 +463,11 @@ export function buildAppearanceFromSelection(
   }
 }
 
-export function loadSavedWardrobe(): WardrobeSelection {
+export function loadSavedWardrobe(snapshot?: WardrobeSelection): WardrobeSelection {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) return structuredClone(DEFAULT_WARDROBE)
-    const parsed = JSON.parse(raw) as Partial<WardrobeSelection>
+    const raw = snapshot ? null : localStorage.getItem(STORAGE_KEY)
+    if (!snapshot && !raw) return structuredClone(DEFAULT_WARDROBE)
+    const parsed = snapshot ?? JSON.parse(raw!) as Partial<WardrobeSelection>
     return {
       head: parsed.head && VALID_HEADS.has(parsed.head) ? parsed.head : DEFAULT_WARDROBE.head,
       ponytail:
@@ -676,7 +676,7 @@ export class HeroController {
     })
   }
 
-  static async create(): Promise<HeroController> {
+  static async create(snapshot?: WardrobeSelection): Promise<HeroController> {
     const base = import.meta.env.BASE_URL || './'
     const url = `${base}characters/hall-wardrobe.pxpack`
     const response = await fetch(url)
@@ -685,7 +685,7 @@ export class HeroController {
     }
     const bytes = new Uint8Array(await response.arrayBuffer())
     const pack = readRuntimePack(bytes)
-    const wardrobe = loadSavedWardrobe()
+    const wardrobe = loadSavedWardrobe(snapshot)
     const bodyId = pack.project.bodies[0].id
     let appearance: Appearance
     try {
@@ -731,6 +731,8 @@ export class HeroController {
     if (code === 'KeyK') this.pendingDash = true
     if (code === 'KeyL') this.pendingSlide = true
   }
+
+  public holds(code: string): boolean { return this.keys.has(code) }
 
   public onKeyUp(code: string): void {
     this.keys.delete(code)
@@ -827,7 +829,10 @@ export class HeroController {
         else x = box.maxX
       }
     }
-    return resolveTreeMotion(this.x, this.floorY, x, y, trunks)
+    const [walkX,walkY]=resolveTreeMotion(this.x, this.floorY, x, y, trunks)
+    // Resolve at the final X too: sliding round a trunk can change the road limit.
+    const top=walkX>=260 && walkX<=380 ? 276 : groundLimit(walkX)
+    return [walkX,Math.max(top,Math.min(WALK_MAX_Y,walkY))]
   }
 
   public updateClimb(deltaMs: number, light: CharacterLightSample, x: number, y: number, vx: number, vy: number, grounded: boolean) {

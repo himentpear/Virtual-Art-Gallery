@@ -143,8 +143,12 @@ function mechanismLevel(seed: number): Level {
   }, {autoSolve:false})
 }
 
+export function makeSeedLevel(seed: number, version: 1|2) {
+  return version === 1 ? legacyLevel(seed) : mechanismLevel(seed)
+}
+
 export function grow(seed: number, version: 1|2 = GENERATOR_VERSION) {
-  const level = version === 1 ? legacyLevel(seed) : mechanismLevel(seed)
+  const level = makeSeedLevel(seed, version)
   const edges: Edge[] = []
   const result = solveBFS(level, {
     maxTimeMs: Infinity, maxStates: 12000, maxDepth: 64, countAllShortest: false,

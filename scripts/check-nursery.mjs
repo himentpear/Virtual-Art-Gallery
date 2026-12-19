@@ -1,19 +1,20 @@
 import assert from 'node:assert/strict'
 import { runnerImport } from 'vite'
 
-const { ROAD_TOP, WALK_BOTTOM, BOOTH, FIELD_TRANSITION_START, FIELD_LEFT, FIELD_RIGHT, inField, groundLimit, atBooth, canPlant } =
+const { ROAD_TOP, WALK_TOP, WALK_BOTTOM, BOOTH, FIELD_TRANSITION_START, FIELD_LEFT, FIELD_RIGHT, inField, groundLimit, atBooth, canPlant } =
   (await runnerImport('./src/nursery/fieldTypes.ts')).module
 assert.ok(FIELD_TRANSITION_START >= 652, 'transition must clear Seed Hall & prologue doorway pier')
 assert.equal(inField(546), false)
 for (const x of [FIELD_LEFT, BOOTH, 989, FIELD_RIGHT]) {
-  assert.equal(groundLimit(x), ROAD_TOP)
-  assert.equal(canPlant(x, ROAD_TOP), !atBooth(x))
-  assert.equal(canPlant(x, ROAD_TOP - 1), false)
+  assert.equal(groundLimit(x), WALK_TOP)
+  assert.ok(WALK_TOP > ROAD_TOP)
+  assert.equal(canPlant(x, WALK_TOP), !atBooth(x))
+  assert.equal(canPlant(x, WALK_TOP - 1), false)
   assert.equal(canPlant(x, WALK_BOTTOM + 1), false)
 }
 assert.equal(canPlant(BOOTH, ROAD_TOP), false)
-assert.equal(canPlant(989, ROAD_TOP), true)
-assert.equal(groundLimit(1600), ROAD_TOP)
+assert.equal(canPlant(989, WALK_TOP), true)
+assert.equal(groundLimit(1600), WALK_TOP)
 assert.equal(groundLimit(FIELD_RIGHT+40), 280)
 console.log('Verified road, planting and booth boundaries.')
 

@@ -1,4 +1,5 @@
 import type { CompiledPack } from '@pixelsyn/schema'
+import { isSignedVisitor } from '../character/firstCharacter'
 import type { VisitorGenderId, VisitorProfile, WardrobeSelection } from '../types'
 import {
   applyPresetPreservingAccessories,
@@ -66,12 +67,8 @@ export function loadVisitorProfile(): VisitorProfile {
   try {
     const raw = localStorage.getItem(VISITOR_STORAGE_KEY)
     if (!raw) return createDefaultVisitorProfile()
-    const parsed = JSON.parse(raw) as Partial<VisitorProfile>
-    return {
-      ...createDefaultVisitorProfile(),
-      ...parsed,
-      tags: Array.isArray(parsed.tags) ? parsed.tags : ['程序化生成', '算法美学'],
-    }
+    const parsed:unknown=JSON.parse(raw)
+    return isSignedVisitor(parsed) ? parsed : createDefaultVisitorProfile()
   } catch {
     return createDefaultVisitorProfile()
   }
@@ -391,6 +388,7 @@ export class RegistrationOverlay {
   }
 
   private submitRegistration(visitNursery: boolean): void {
+    if (this.busyWardrobe || !this.isOpen()) return
     const cleanName = this.profile.name.trim() || RANDOM_NAMES[0]
     const completed: VisitorProfile = {
       ...this.profile,

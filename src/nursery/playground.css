@@ -1,7 +1,7 @@
 .hud-overlay.in-tower, .hud-overlay.in-meadow .hud-bottombar {display:none}
 .wind-ui {position:fixed;inset:0;pointer-events:none;z-index:9;font:14px var(--font-pixel-mono);color:#fff3ce}
 .wind-ui [hidden] {display:none}
-.wind-ui button,.wind-status,.wind-notes,.wind-notice {
+.wind-ui button,.wind-status,.wind-notice {
   font:inherit; color:inherit; background:#102134f2; border:1px solid #e8ba71;
   box-shadow:0 0 0 2px #161623, inset 0 -3px #080e1a66, 0 4px 12px #18142942;
   padding:9px 15px; letter-spacing:.06em;
@@ -9,9 +9,6 @@
 .wind-ui button {pointer-events:auto;cursor:pointer;touch-action:none}
 .wind-ui button:hover,.wind-ui button:focus-visible {color:#fff5c2;background:#205055}
 .wind-ui button:active {box-shadow:0 0 0 2px #151426,inset 0 2px 5px #0009}
-.wind-join,.wind-notes {position:absolute;bottom:15px;left:50%;transform:translateX(-50%);white-space:nowrap}
-.wind-join {font-size:12px!important}
-.wind-notes {bottom:58px;font-size:12px;color:#a4fce6}
 .wind-notice {position:absolute;top:16%;left:50%;transform:translateX(-50%);text-align:center;max-width:88vw;width:max-content;color:#fff1b9}
 .wind-status {position:absolute;top:22px;left:24px;display:grid;gap:7px;min-width:215px;max-width:65vw}
 .wind-status strong {color:#ffdf8c;font-size:16px;letter-spacing:.15em}
@@ -39,7 +36,7 @@
 @keyframes wind-reveal {from{opacity:0;translate:0 6px}to{opacity:1;translate:0 0}}
 @media(max-width:760px),(max-height:460px){
   .wind-ui {font-size:12px}
-  .wind-ui button,.wind-status,.wind-notes {padding:7px 9px}
+  .wind-ui button,.wind-status {padding:7px 9px}
   .wind-status {left:10px;top:10px;min-width:0;gap:4px}
   .wind-status strong {font-size:13px}
   .wind-exit,.wind-action {right:10px}
@@ -53,8 +50,6 @@
   .top-prompt-text {font-size:12px;letter-spacing:.04em}
 }
 @media(max-width:500px) {
-  .wind-join {bottom:56px;left:auto;right:10px;transform:none}
-  .wind-notes {bottom:100px;left:auto;right:10px;transform:none}
   .wind-ending {margin:auto auto 4dvh;width:91vw;max-height:46dvh}
 }
 @media(prefers-reduced-motion:reduce){.wind-ending,.wind-ending p{animation:none}}

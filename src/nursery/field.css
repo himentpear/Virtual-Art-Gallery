@@ -171,6 +171,7 @@
 .seed-commands button:nth-child(-n+3) { font-size:1.55em }
 .seed-step,.seed-feedback {padding:2px;background:#1132417a}
 .seed-feedback {color:#fff1bb}
+.seed-record-retry { margin:.25rem 0 0; color:#ffe2a0; border:1px solid #a87946; background:#382e27; font:inherit; padding:.25rem .5rem }
 .seed-projection:has(.seed-circuit:not([hidden])) {
   top:15%; width:min(92vw,calc(84dvh - 14em),calc(clamp(270px,23vw,410px) * var(--zoom)));
   min-width:min(92vw,200px);

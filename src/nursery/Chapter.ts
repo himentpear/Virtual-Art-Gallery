@@ -4,9 +4,7 @@ import {
   atBooth,
   BOOTH,
   FIELD_EXIT_END,
-  FIELD_LEFT,
   FIELD_RIGHT,
-  FIELD_TRANSITION_START,
   GENERATOR_VERSION,
   inField,
   PAGE_SIZE,
@@ -47,7 +45,7 @@ function printedTicket(ticket:Ticket){
 
 export class Chapter {
   readonly element=document.createElement('div')
-  readonly projection=new Projection()
+  readonly projection=new Projection((seed,tape,attempt)=>this.submitRecord(seed,tape,attempt))
   private panel=document.createElement('dialog')
   private state?:Meadow
   private page=0
@@ -66,7 +64,7 @@ export class Chapter {
     const el=this.element
     el.className='field-ui'
     el.hidden=true
-    el.innerHTML=`<div class="field-poem"></div>
+    el.innerHTML=`<div class="field-poem" aria-live="polite"></div>
       <button class="field-archive" data-field="archive"><span class="field-btn-crest">◆</span>票根与森林</button>
       <button class="field-resume" data-field="resume"><span class="field-btn-crest">◆</span>展开投影</button>
       <div class="field-walk">
@@ -123,6 +121,22 @@ export class Chapter {
     }finally{this.busy=false}
   }
 
+  private async submitRecord(seed:number,tape:string,attempt:string) {
+    const page=this.page
+    const data=await visit({action:'record',page,name:this.profile().name,seed,tape,attempt})
+    if(!data.record)throw Error('服务尚未确认成绩')
+    if(page===this.page){
+      this.state=data
+      this.field.setTrees(data.trees)
+    } else if(this.state) {
+      this.state.credits=data.credits
+      for(const tree of [...this.state.trees,...this.state.stubs])if(tree.seed===seed)tree.best=data.record.best
+      this.field.setTrees(this.state.trees)
+    }
+    if(this.current?.seed===seed)this.current={...this.current,best:data.record.best}
+    return data.record
+  }
+
   private tear(ticket:Ticket){
     const slip=document.createElement('div')
     slip.className='field-tear'
@@ -167,7 +181,7 @@ export class Chapter {
     const append=(p:Plant,mine:boolean)=>{
       const b=document.createElement('button')
       const game=growthFor(p)
-      b.textContent=(mine?'票根　':'挑战　')+p.name+'　#'+p.seed+'　'+date(p.planted)+'　'+game.level.title+' · 最短 '+game.solution.length+' 步'
+      b.textContent=(mine?'票根　':'挑战　')+p.name+'　#'+p.seed+'　'+date(p.planted)+'　'+game.level.title+' · '+(p.best?p.best.name+' '+p.best.moves+' 步':'待挑战')+'（理论最短 '+game.solution.length+' 步）'
       b.onclick=()=>this.play(p)
       list.append(b)
     }
@@ -304,7 +318,7 @@ export class Chapter {
       return {
         id: 'field_tree_' + this.near.seed,
         promptText: '[E] 展开算法树投影',
-        label: `${this.near.name} 的树 · #${this.near.seed}`,
+        label: `${this.near.name} 的树 · ${this.near.best?this.near.best.name+' '+this.near.best.moves+' 步':'待挑战'}`,
         x: this.near.x,
         hintY: this.near.y - 66,
       }
@@ -323,17 +337,24 @@ export class Chapter {
 
   update(explore:boolean,patrol:boolean,now:number){
     const x=this.hero.x
-    this.visible=explore && !patrol && inField(x)
-    const here=explore && !patrol && x>FIELD_TRANSITION_START
-    this.element.classList.toggle('returning',here && x>FIELD_RIGHT)
-    this.element.hidden=!here
-    if(!here){ if(!this.field.run.active)this.lastZone=''; return }
-    const wallEnd=Math.round((FIELD_TRANSITION_START+FIELD_LEFT)/2)
-    const zone=x<wallEnd?'wall':x<FIELD_LEFT?'wind':x<=FIELD_RIGHT?'field':x<FIELD_EXIT_END?'return':'end'
+    // Fetch as the hall dissolves. Tree clocks start only once the field is visible.
+    if(!this.lastRead && this.field.hallFade){
+      new Image().src=ticketTexture
+      void this.request('view')
+    }
+    const walking=explore&&!patrol
+    this.visible=walking&&inField(x)
+    const zone = !walking ? ''
+      : this.visible ? 'field'
+      : x>=FIELD_EXIT_END ? 'end'
+      : x>FIELD_RIGHT ? 'return' : ''
+    this.element.classList.toggle('returning',walking && x>FIELD_RIGHT)
+    this.element.hidden=!zone
+    if(!zone){ if(!this.field.run.active)this.lastZone=''; return }
     if(zone!==this.lastZone){
       this.lastZone=zone
       this.caption.textContent={
-        wall:'我一直以为，画框外面是墙。',wind:'直到有一天，风从里面吹了出来。',field:'第一章　·　认领一颗种子',return:'风停了，麦芒落回画框。',end:'在最右侧，点亮那盏种子灯。',
+        field:'第一章　·　认领一颗种子',return:'风停了，麦芒落回画框。',end:'在最右侧，点亮那盏种子灯。',
       }[zone]
       this.caption.getAnimations().forEach(a=>a.cancel())
       this.caption.animate([{opacity:0,transform:'translateY(10px)'},{opacity:1,offset:.12},{opacity:1,offset:.72},{opacity:0,transform:'translateY(-10px)'}],{duration:4900,fill:'both'})

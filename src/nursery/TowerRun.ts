@@ -1,22 +1,23 @@
-import { FIELD_RIGHT, PATH_Y, ROAD_TOP, TOWER } from './fieldTypes'
+import { FIELD_LEFT, FIELD_RIGHT, TOWER, TOWER_ENTRY_X, TOWER_Y } from './fieldTypes'
 
-type Kind = 'start' | 'wood' | 'spring' | 'flag' | 'ferry' | 'crack' | 'roof'
-interface Deck { x:number; h:number; w:number; kind:Kind }
+export type Kind = 'start' | 'wood' | 'spring' | 'ferry' | 'crack' | 'roof'
+export interface Deck { x:number; h:number; w:number; kind:Kind }
 export const decks: readonly Deck[] = [
   { x:0, h:0, w:150, kind:'start' },
-  { x:-60, h:40, w:58, kind:'wood' },
+  { x:-91, h:40, w:54, kind:'wood' },
   { x:10, h:80, w:42, kind:'spring' },
-  { x:88, h:166, w:60, kind:'flag' },
+  { x:88, h:166, w:60, kind:'wood' },
   { x:17, h:206, w:48, kind:'ferry' },
   { x:-56, h:246, w:46, kind:'crack' },
-  { x:-116, h:286, w:58, kind:'flag' },
+  { x:-116, h:286, w:58, kind:'wood' },
   { x:-42, h:326, w:40, kind:'spring' },
-  { x:46, h:414, w:54, kind:'flag' },
+  { x:46, h:414, w:54, kind:'wood' },
   { x:112, h:454, w:42, kind:'crack' },
   { x:48, h:494, w:46, kind:'ferry' },
   { x:-20, h:534, w:118, kind:'roof' },
 ]
 export const ROOF = decks.at(-1)!.h
+export const TOWER_STEP = 1/120
 const gravity = 660
 const springSpeed = 385
 const clamp = (v:number,a:number,b:number)=>Math.max(a,Math.min(b,v))
@@ -24,19 +25,20 @@ export const flightSeeds = Array.from({length:7},(_,i)=>({
   x:TOWER-72-47*i+Math.sin(i*2.3)*49, h:ROOF-46-i*71,
 }))
 
-export type TowerEvent = 'jump'|'spring'|'flag'|'crack'|'recover'|'roof'|'open'|'seed'|'land'|'wind'
+export type TowerEvent = 'jump'|'spring'|'crack'|'drop'|'roof'|'open'|'seed'|'land'
 
 // World height increases upwards from the road. Screen scrolling is kept out of
 // collision tests, including the one-way crossing test on the return arc.
 export class TowerRun {
-  phase:'walk'|'climb'|'roof'|'glide' = 'walk'
+  phase:'walk'|'climb'|'roof'|'glide'|'drop' = 'walk'
   x = TOWER
   h = 0
   vx = 0
   vy = 0
   scroll = 0
   stand = 0
-  check = 0
+  private roadHeight = 0
+  private carry = 0
   time = 0
   glideTime = 0
   collected = new Set<number>()
@@ -47,13 +49,25 @@ export class TowerRun {
   private flash = -1
   private flashAt = -10
   private cracks = new Map<number,number>()
-  constructor(public emit:(event:TowerEvent)=>void = ()=>{}) {}
+  constructor(public emit:(event:TowerEvent)=>void = ()=>{}, public course:readonly Deck[]=decks) {}
+  useCourse(course:readonly Deck[]){
+    if(this.active)throw new Error('A running climb cannot change its layout')
+    this.course=course
+  }
+  // Fork exactly the runtime state; BFS cannot change live state or play audio.
+  fork(){
+    const copy=Object.assign(new TowerRun(()=>{},this.course),this)
+    copy.emit=()=>{}
+    copy.cracks=new Map(this.cracks)
+    copy.collected=new Set(this.collected)
+    return copy
+  }
   get active(){return this.phase!=='walk'}
-  get y(){return ROAD_TOP-this.h+Math.round(this.scroll)}
+  get y(){return TOWER_Y-this.h+Math.round(this.scroll)}
   get grounded(){return this.stand>=0}
-  get next(){return decks.findIndex(d=>d.h>decks[this.stand>=0?this.stand:this.check].h)}
+  get next(){return this.grounded && this.stand+1<this.course.length ? this.stand+1 : -1}
   deckX(i:number) {
-    const d=decks[i]
+    const d=this.course[i]
     return TOWER+d.x+(d.kind==='ferry'?Math.sin(this.time*1.8+i)*22:0)
   }
   springAge(i:number){return this.flash===i?this.time-this.flashAt:Infinity}
@@ -62,33 +76,31 @@ export class TowerRun {
     if(life<=-2){this.cracks.delete(i);return Infinity}
     return life
   }
-  start(boost=false) {
+  start(x=TOWER_ENTRY_X,y=TOWER_Y) {
     this.phase='climb'
-    this.check=0
-    this.scroll=0
-    this.glideTime=0
-    this.collected.clear()
-    this.flash=-1
-    this.resetToFlag()
-    if(boost){
-      this.stand=-1
-      this.vy=510
-      this.aim=3
-      this.emit('wind')
-    }
-  }
-  private resetToFlag(){
-    this.stand=this.check
-    this.x=this.deckX(this.check)
-    this.h=decks[this.check].h
+    this.x=x
+    this.roadHeight=this.h=TOWER_Y-y
+    this.scroll=this.glideTime=this.time=this.carry=0
     this.vx=this.vy=this.coyote=this.buffer=0
-    this.launch=this.aim=-1
+    this.stand=0
+    this.launch=this.aim=this.flash=-1
+    this.collected.clear()
     this.cracks.clear()
   }
-  exit(){
+  // Deliberate drop-through ignores every deck, including springs and the roof.
+  drop(){
+    if(!this.active || this.phase==='drop')return
+    this.phase='drop'
+    this.launch=this.aim=this.stand=-1
+    this.buffer=this.coyote=0
+    this.vy=Math.min(0,this.vy)
+  }
+  private land(gliding:boolean){
     this.phase='walk'
-    this.scroll=0
-    this.resetToFlag()
+    this.stand=0
+    this.h=this.roadHeight
+    this.scroll=this.vx=this.vy=0
+    this.emit(gliding?'land':'drop')
   }
   jump(){
     if(this.phase==='roof'){
@@ -97,16 +109,26 @@ export class TowerRun {
       this.vy=75
       this.vx=-68
       this.emit('open')
-    }else if(this.phase==='climb' && this.launch<0) this.buffer=.15
+    }else if(this.phase==='climb' && this.launch<0){
+      if(this.stand===0)this.aim=1
+      this.buffer=.15
+    }
   }
   tick(dt:number,dir:number) {
-    while(dt>0 && this.active) {
-      const step=Math.min(dt,1/120)
-      dt-=step
+    if(!this.active){this.time+=dt;return}
+    if(!Number.isFinite(dt)||dt<=0)return
+    this.carry+=dt
+    while(this.carry+1e-9>=TOWER_STEP && this.active) {
+      const step=TOWER_STEP
+      this.carry=Math.max(0,this.carry-step)
       this.time+=step
       if(this.phase==='glide') this.fly(step,dir)
       else this.climb(step,dir)
-      this.scroll+=(Math.max(0,this.h-64)-this.scroll)*(1-Math.exp(-step*7))
+      if(this.active){
+        this.scroll+=(Math.max(0,this.h-86)-this.scroll)*(1-Math.exp(-step*9))
+        // Keep the landing visible even when dropping from the roof at full speed.
+        this.scroll=Math.min(this.scroll,Math.max(0,this.h-this.roadHeight))
+      }
     }
   }
   private climb(dt:number,dir:number) {
@@ -119,7 +141,7 @@ export class TowerRun {
     }
     if(this.grounded){
       const i=this.stand
-      if(decks[i].kind==='ferry') this.x+=(Math.sin(this.time*1.8+i)-Math.sin((this.time-dt)*1.8+i))*22
+      if(this.course[i].kind==='ferry') this.x+=(Math.sin(this.time*1.8+i)-Math.sin((this.time-dt)*1.8+i))*22
       if(this.crackLife(i)<=0) {
         this.stand=-1
         this.coyote=.1
@@ -138,15 +160,16 @@ export class TowerRun {
     this.vx=dir*168
     if(this.aim>=0){
       const dx=this.deckX(this.aim)-this.x
-      if(!dir) this.vx=clamp(dx*6,-124,124)
+      const speed=this.aim===1?168:124
+      if(!dir) this.vx=clamp(dx*6,-speed,speed)
       else if(Math.abs(dx)<6 || dir*dx<0) this.aim=-1
     }
-    this.x=clamp(this.x+this.vx*dt,TOWER-170,TOWER+170)
+    this.x=clamp(this.x+this.vx*dt,FIELD_LEFT,FIELD_RIGHT)
     if(this.grounded){
-      const edge=decks[this.stand].w/2+3
+      const edge=this.course[this.stand].w/2+3
       const center=this.deckX(this.stand)
-      if(this.phase==='roof') this.x=clamp(this.x,center-edge+5,center+edge-5)
-      else if(Math.abs(this.x-center)>edge) {
+      if(Math.abs(this.x-center)>edge) {
+        if(this.phase==='roof')this.phase='climb'
         this.stand=-1
         this.coyote=.105
       }
@@ -156,13 +179,10 @@ export class TowerRun {
     this.h+=this.vy*dt-gravity*dt*dt*.5
     this.vy-=gravity*dt
     if(this.vy>=0)return
-    if(this.h<decks[this.check].h-74){
-      this.resetToFlag()
-      this.emit('recover')
-      return
-    }
-    for(let i=decks.length-1;i>=this.check;i--){
-      const d=decks[i]
+    if(this.h<=this.roadHeight){this.land(false);return}
+    if(this.phase==='drop')return
+    for(let i=this.course.length-1;i>0;i--){
+      const d=this.course[i]
       if(old<d.h || this.h>d.h || Math.abs(this.x-this.deckX(i))>d.w/2+4 || this.crackLife(i)<=0)continue
       this.h=d.h
       this.stand=i
@@ -175,10 +195,6 @@ export class TowerRun {
         this.vx=0
       }
       if(d.kind==='crack' && !this.cracks.has(i))this.cracks.set(i,this.time+1.6)
-      if(d.kind==='flag' && i>this.check){
-        this.check=i
-        this.emit('flag')
-      }
       if(d.kind==='roof'){
         this.phase='roof'
         this.buffer=0
@@ -199,10 +215,6 @@ export class TowerRun {
         this.emit('seed')
       }
     })
-    if(this.h<=ROAD_TOP-PATH_Y){
-      this.phase='walk'
-      this.scroll=0
-      this.emit('land')
-    }
+    if(this.h<=this.roadHeight)this.land(true)
   }
 }

@@ -2,11 +2,10 @@ import { Sprite } from 'pixi.js'
 import { bayer4, createPixelSurface, hash2d, mulberry32, px, surfaceToNearestTexture } from '../scene/PixelCanvasBuilder'
 import { Landscape, light, stroke, type Brush } from './Landscape'
 import { growthFor, type Growth } from './seed'
-import { atBooth, BOOTH, BOOTH_WIDTH, FIELD_EXIT_END, FIELD_LEFT, FIELD_PAD, FIELD_RIGHT, FIELD_TRANSITION_START, inField, type Plant } from './fieldTypes'
+import { atBooth, BOOTH, BOOTH_WIDTH, FIELD_EXIT_END, FIELD_LEFT, FIELD_PAD, FIELD_RIGHT, FIELD_TRANSITION_START, TOWER, inField, type Plant } from './fieldTypes'
 import { trunkAt, type Trunk } from './treeCollision'
 import type { HeroTelemetry } from '../types'
 import { TowerRun } from './TowerRun'
-import { PlayRoom } from './PlayRoom'
 import { WindArt, parachute } from './WindArt'
 import { drawLantern } from './Lantern'
 import { LANTERN } from './fieldTypes'
@@ -48,6 +47,11 @@ function paintTree(c: Brush, seed: number, growth: Growth, age: number) {
   if(age<1.3)for(const dir of [-1,1]) {
     stroke(c,root.x,root.y,root.x+dir*8*sprout,root.y-5*sprout,'#64883f',3)
     px(c,root.x+dir*6*sprout,root.y-6*sprout,4,2,'#ccd948')
+  }
+  // No edges are visible during germination. Avoid walking the full BFS tree for each seed.
+  if(age<.62){
+    light(c,96,149,24*(1-.16*age),'#fff392ba')
+    return
   }
   const leaves: {u:number;v:number;shade:number;size:number}[]=[]
   for (const e of growth.edges) {
@@ -98,24 +102,77 @@ class Tree {
   private readonly size:number
   readonly trunk:Trunk
   private surface=createPixelSurface(192,160)
-  private done=false
-  constructor(public data:Plant,private born:number) {
+  private lastPaint=-1
+  private born?:number
+  private recordFlash=0
+  constructor(public data:Plant,private readonly mode:'arrival'|'planted'|'grown') {
+    if(mode==='planted')this.born=performance.now()/1000
     this.growth=growthFor(data)
     this.size=.60+.22*hash2d(data.seed,1)
     this.trunk=trunkAt(data.x,data.y,this.size)
   }
-  shadow(c:Brush,x:number,y:number) {
+  refresh(plant:Plant) {
+    if(plant.best && plant.best.moves!==this.data.best?.moves && !window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+      this.recordFlash=performance.now()/1000
+    this.data=plant
+    return this
+  }
+  labels(c:Brush,x:number,y:number,t:number,age:number,near:boolean) {
+    if(age<3.4)return
+    const name=(value:string) => {
+      const chars=Array.from(value)
+      return chars.length<=8?value:chars.slice(0,7).join('')+'…'
+    }
+    const best=this.data.best
+    const crown=best?(near?name(best.name)+' · ':'')+best.moves+' 步':near?'待挑战':'—'
+    const flash=t-this.recordFlash
+    c.save()
+    c.translate(Math.round(x),Math.round(y))
+    c.font='10px "Cubic 11", "Microsoft YaHei", sans-serif'
+    c.textAlign='center'
+    c.textBaseline='middle'
+    const tag=(s:string,yy:number,bg:string,border:string,ink:string)=> {
+      const width=Math.ceil(c.measureText(s).width)+8
+      px(c,-Math.ceil(width/2),yy-6,width,13,border)
+      px(c,-Math.ceil(width/2)+1,yy-5,width-2,11,bg)
+      c.fillStyle=ink
+      c.fillText(s,0,yy+1)
+    }
+    const wood=Math.round(-23*this.size)
+    px(c,-8,wood-10,1,7,'#6d462b')
+    px(c,7,wood-10,1,7,'#6d462b')
+    tag(name(this.data.name),wood,'#a87342','#5a3527','#fff3cc')
+    const high=Math.round(-154*this.size)
+    const glow=this.recordFlash>0 && flash>=0 && flash<1.1
+    tag(crown,high,glow?'#b18036':'#392f2a',best?'#8f6b3b':'#675747',glow?'#fffbd6':best?'#ffdf83':'#eddfc0')
+    c.restore()
+  }
+  ageAt(t:number,visible:boolean) {
+    if(this.mode==='grown')return 6
+    if(this.mode==='arrival'){
+      // Preloading, archive visits and offscreen trees must not consume the animation.
+      if(this.born===undefined){
+        if(!visible)return 0
+        this.born=t+.45*hash2d(this.data.seed,7)
+      }
+      return Math.max(0,t-this.born)*2
+    }
+    return Math.max(0,t-this.born!)
+  }
+  shadow(c:Brush,x:number,y:number,age:number) {
+    const size=this.size*(.1+.9*ramp(0,3.24,age))
     c.fillStyle='#32202b59'
     c.beginPath()
-    c.ellipse(x+23*this.size,y,47*this.size,4*this.size,0,0,Math.PI*2)
+    c.ellipse(x+23*size,y,47*size,4*size,0,0,Math.PI*2)
     c.fill()
   }
-  draw(c:Brush, x:number, y:number, t:number, highlighted:boolean) {
-    const age=t-this.born
-    if(!this.done){
+  draw(c:Brush, x:number, y:number, t:number, age:number, highlighted:boolean) {
+    // Cache the mature crown. During a group arrival, update only the growth
+    // texture at a lower cadence; wind and lighting still follow the scene.
+    if(this.lastPaint<5 && (this.mode!=='arrival' || age>=5 || age-this.lastPaint>=.1)){
       this.surface.ctx.clearRect(0,0,192,160)
       paintTree(this.surface.ctx,this.data.seed,this.growth,age)
-      this.done=age>=5
+      this.lastPaint=age
     }
     c.save()
     c.translate(x,y)
@@ -147,12 +204,12 @@ class Tree {
 const W=704,H=360+2*FIELD_PAD
 export class FieldScene {
   readonly run=new TowerRun()
-  readonly room=new PlayRoom()
   readonly art=new WindArt()
   endingAt=0
   endingSeed=0
   landingAt=0
   landingX=0
+  landingY=0
   readonly landscape=new Landscape()
   private surface=createPixelSurface(W,H)
   readonly sprite=new Sprite(surfaceToNearestTexture(this.surface))
@@ -160,18 +217,21 @@ export class FieldScene {
   private cutout=canopyMask()
   readonly foreground=new Sprite(surfaceToNearestTexture(this.front))
   private trees:Tree[]=[]
+  private firstForest=true
   private footprints:Trunk[]=[]
   get trunks():readonly Trunk[]{return this.footprints}
   private last=-1
   private focus=0
   nearTree?:Plant
+  hallFade?:number
   amount=0
   get zoom(){ return this.focus }
 
   setTrees(plants: Plant[], fresh=0) {
-    const now=performance.now()/1000
-    this.trees=plants.map(p=>this.trees.find(tree=>tree.data.seed===p.seed) ??
-      new Tree(p,p.seed===fresh?now:-10)).sort((a,b)=>a.data.y-b.data.y)
+    const animate=this.firstForest && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    this.trees=plants.map(p=>this.trees.find(tree=>tree.data.seed===p.seed)?.refresh(p) ??
+      new Tree(p,p.seed===fresh?'planted':animate?'arrival':'grown')).sort((a,b)=>a.data.y-b.data.y)
+    if(plants.length)this.firstForest=false
     this.footprints=this.trees.map(tree=>tree.trunk)
   }
 
@@ -179,15 +239,13 @@ export class FieldScene {
     const {x:heroX,floorY,jumpZ}=hero
     const t=performance.now()/1000
     const here=patrol?cx:heroX
-    const a=exploring?Math.min(ramp(FIELD_TRANSITION_START,FIELD_LEFT,here),ramp(FIELD_EXIT_END,FIELD_RIGHT,here)):0
+    const a=this.hallFade ?? (exploring?Math.min(ramp(FIELD_TRANSITION_START,FIELD_LEFT,here),ramp(FIELD_EXIT_END,FIELD_RIGHT,here)):0)
+    this.sprite.alpha=this.foreground.alpha=this.hallFade ?? 1
     this.amount=a
     const lantern=exploring && cx>LANTERN-460
     this.sprite.visible=a>0||lantern
     this.foreground.visible=a>0
     const run=this.run
-    this.art.scale+=((run.active?1:.34)-this.art.scale)*(1-Math.exp(-dt*12))
-    if(run.active) this.room.update({x:Math.round(run.x),floorY:Math.round(run.y-run.scroll),activeMode:run.phase,facing:hero.facing,clipId:hero.clipId},dt)
-    else if(inField(heroX)) this.room.update({x:Math.round(heroX),floorY:Math.round(floorY-jumpZ*.57),activeMode:hero.isGrounded?'walk':'jump',facing:hero.facing,clipId:hero.clipId},dt)
     const near=patrol?0:1-clamp(Math.abs(heroX-BOOTH)/(BOOTH_WIDTH/2))
     this.focus+=(near*a-this.focus)*(1-Math.exp(-dt*3))
     this.nearTree=undefined
@@ -226,20 +284,23 @@ export class FieldScene {
     this.landscape.draw(c,left,t,BOOTH,rise)
     c.save()
     c.translate(0,rise)
-    this.art.draw(c,left,t,run,this.room)
+    this.art.draw(c,left,t,run)
     c.restore()
     let occluded=false
+    const tags:{tree:Tree;x:number;y:number;age:number;near:boolean}[]=[]
     for(const tree of this.trees){
       const p=tree.data
       const x=p.x-left
       if(x< -100||x>W+100)continue
       const y=p.y+FIELD_PAD+rise
       if(y>H+140) continue
-      const inFront=p.y+rise>footY && !run.active
-      tree.shadow(c,x,y)
-      if(run.active)c.globalAlpha=.42
-      tree.draw(inFront?mask:c,x,y,t,p===this.nearTree)
+      const inFront=p.y+rise>footY && !run.active && Math.abs(p.x-TOWER)>=150
+      const age=tree.ageAt(t,a>=.85 && Math.abs(p.x-cx)<=320 && y<H)
+      tree.shadow(c,x,y,age)
+      if(Math.abs(p.x-TOWER)<150)c.globalAlpha=.42
+      tree.draw(inFront?mask:c,x,y,t,age,p===this.nearTree)
       c.globalAlpha=1
+      if(!run.active && a>.85)tags.push({tree,x,y,age,near:p===this.nearTree})
       if(inFront && Math.abs(p.x-footX)<106)occluded=true
     }
     if(occluded){
@@ -248,24 +309,20 @@ export class FieldScene {
       mask.drawImage(this.cutout,footX-left-24,footY+FIELD_PAD-lift-50)
       mask.restore()
     }
-    c.save()
-    c.translate(0,rise)
-    this.art.visitors(c,left,t,run,this.room)
-    c.restore()
     if(run.phase==='glide'){
       parachute(c,heroX-left,footY+FIELD_PAD,t,Math.min(1,run.glideTime*3),run.vx)
     }
     if(!run.active || run.grounded)for(let j=0;j<5;j++)px(c,heroX-left-11+j*2,floorY+FIELD_PAD-2+j,21,1,'#3e2e3255')
     const land=t-this.landingAt
     if(this.landingAt && land<1.1)for(let i=0;i<36;i++){
-      px(mask,this.landingX-left+land*Math.sin(i)*68,FIELD_PAD+302+land*(98*land-95-30*hash2d(i,4)),3,2,i%2?'#fff6b2':'#df8b33')
+      px(mask,this.landingX-left+land*Math.sin(i)*68,FIELD_PAD+this.landingY+land*(98*land-95-30*hash2d(i,4)),3,2,i%2?'#fff6b2':'#df8b33')
     }
     mask.save()
     mask.translate(0,rise)
     if(rise<84)this.landscape.wind(mask,left,t)
     mask.restore()
     // Spatial, reversible pixel erosion. Upper masonry blows away before the floor.
-    if(a<1) {
+    if(a<1 && this.hallFade===undefined) {
       const tile=6
       for(let y=0;y<H;y+=tile)for(let x=-((left%tile+tile)%tile);x<W;x+=tile){
         const wx=Math.floor((x+left)/tile)
@@ -283,6 +340,9 @@ export class FieldScene {
       }
     }
     if(lantern)drawLantern(c,LANTERN-left,t,this.endingAt,this.endingSeed)
+    for(const tag of tags.filter(tag=>!tag.near))tag.tree.labels(mask,tag.x,tag.y,t,tag.age,false)
+    const nearTag=tags.find(tag=>tag.near)
+    if(nearTag)nearTag.tree.labels(mask,nearTag.x,nearTag.y,t,nearTag.age,true)
     this.sprite.texture.source.update()
     this.foreground.texture.source.update()
   }

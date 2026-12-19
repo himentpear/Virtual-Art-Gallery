@@ -16,9 +16,10 @@ import type {
   LightingPreset,
   LightingPresetId,
 } from '../types'
+import type { HallFrame } from '../nursery/prologueCaption'
 import type { GeneratedArtworks } from './Artworks'
 import { FieldScene } from '../nursery/FieldScene'
-import { ROAD_TOP, TOWER, WALK_BOTTOM } from '../nursery/fieldTypes'
+import { ROAD_TOP, WALK_BOTTOM } from '../nursery/fieldTypes'
 import {
   bayer4,
   createLinearTexture,
@@ -355,7 +356,9 @@ export class GalleryScene {
   // Animated artwork & light sprites
   private waterfallAnimGfx = new Graphics()
   private starAnimGfx = new Graphics()
-  private westAnimGfx = new Graphics()
+  hall?: HallFrame
+  private westPaintings = new Container<Sprite>()
+  private westFrame = -1
   readonly field = new FieldScene()
   private eastAnimGfx = new Graphics()
 
@@ -475,7 +478,7 @@ export class GalleryScene {
       this.bgArchitectureLayer,
       this.waterfallAnimGfx,
       this.starAnimGfx,
-      this.westAnimGfx,
+      this.westPaintings,
       this.eastAnimGfx,
       this.backWallLightingLayer,
       this.regBackdropLayer,
@@ -972,22 +975,17 @@ export class GalleryScene {
       paintingCanvas: HTMLCanvasElement,
       mirrorPreviewLeft: boolean,
     ) => {
-      const px0 = centerX - 28
-      const py0 = 158
-      // Multi-tiered museum frame + drop shadow on plaster wall
-      px(ctx, px0 - 2, py0 - 1, 56 + 7, 34 + 7, 'rgba(5, 6, 10, 0.58)')
-      px(ctx, px0 - 4, py0 - 4, 56 + 8, 34 + 8, '#131011')
-      px(ctx, px0 - 3, py0 - 3, 56 + 6, 34 + 6, '#3d3028')
-      px(ctx, px0 - 3, py0 - 3, 56 + 6, 1, '#5d4a3c')
-      px(ctx, px0 - 2, py0 - 2, 56 + 4, 34 + 4, '#241c18')
-      px(ctx, px0 - 1, py0 - 1, 56 + 2, 34 + 2, '#0e0b0c')
-      // Corner brass ornaments
-      for (const [cx, cy] of [
-        [px0 - 3, py0 - 3],
-        [px0 + 56 + 2, py0 - 3],
-        [px0 - 3, py0 + 34 + 2],
-        [px0 + 56 + 2, py0 + 34 + 2],
-      ]) {
+      const {width:w,height:h}=paintingCanvas
+      const px0 = centerX - w/2
+      const py0 = 175 - h/2
+      // Recessed walnut frame with brass corner studs.
+      px(ctx, px0 - 2, py0 - 1, w + 7, h + 7, 'rgba(5, 6, 10, 0.58)')
+      px(ctx, px0 - 4, py0 - 4, w + 8, h + 8, '#131011')
+      px(ctx, px0 - 3, py0 - 3, w + 6, h + 6, '#3d3028')
+      px(ctx, px0 - 3, py0 - 3, w + 6, 1, '#5d4a3c')
+      px(ctx, px0 - 2, py0 - 2, w + 4, h + 4, '#241c18')
+      px(ctx, px0 - 1, py0 - 1, w + 2, h + 2, '#0e0b0c')
+      for(const cx of [px0-3,px0+w+2])for(const cy of [py0-3,py0+h+2]){
         px(ctx, cx, cy, 1, 1, '#9c7c48')
       }
       ctx.drawImage(paintingCanvas, px0, py0)
@@ -2519,8 +2517,13 @@ export class GalleryScene {
     // Center Hall painting canvas starts at (1543, 47)
     this.waterfallAnimGfx.position.set(1543, 47)
     this.starAnimGfx.position.set(1543, 47)
-    // West & East main paintings start at (912, 52) and (2192, 52)
-    this.westAnimGfx.position.set(912, 52)
+    const {left,center,right}=this.artworks.west
+    for(const [canvas,x,y] of [[left,772,135],[center,960,52],[right,1148,135]] as const){
+      const painting=new Sprite(surfaceToNearestTexture(canvas))
+      painting.position.set(x-canvas.width/2,y)
+      this.westPaintings.addChild(painting)
+    }
+    this.westPaintings.visible=false
     this.eastAnimGfx.position.set(2192, 52)
   }
 
@@ -2561,14 +2564,14 @@ export class GalleryScene {
       rctx.restore()
     }
 
-    drawCanvasReflection(this.artworks.westCenterCanvas, 912, 0.54, 0.42)
+    drawCanvasReflection(this.artworks.westCenterCanvas, 900, 0.54, 0.42)
     drawCanvasReflection(this.artworks.centerCanvas, 1543, 0.52, 0.44)
     drawCanvasReflection(this.artworks.eastCenterCanvas, 2192, 0.54, 0.42)
 
     // Side painting subtle floor sheen
     const sideRefs: Array<[number, HTMLCanvasElement]> = [
-      [744, this.artworks.westLeftCanvas],
-      [1120, this.artworks.westRightCanvas],
+      [722, this.artworks.westLeftCanvas],
+      [1098, this.artworks.westRightCanvas],
       [1384, this.artworks.leftCanvas],
       [1760, this.artworks.rightCanvas],
       [2024, this.artworks.eastLeftCanvas],
@@ -4066,12 +4069,6 @@ export class GalleryScene {
         rawY = 180 + (hero.floorY - 306) * 0.22 - hero.jumpZ * 0.16
         rawZoom = Math.max(.95, this.userZoom * (hero.isRunning ? 0.97 : 1.0) * (1 + .16 * this.field.zoom))
         rawY += this.field.zoom * 41
-        if(this.field.run.active){
-          const glide=this.field.run.phase==='glide'
-          rawX=glide ? hero.x : TOWER
-          rawY=180
-          rawZoom=glide ? 1 : 1.1
-        }
       }
     } else {
       rawX = this.focusX
@@ -4079,6 +4076,11 @@ export class GalleryScene {
       rawZoom = this.focusZoom
     }
 
+    if(this.hall){
+      rawX=this.hall.camera.x
+      rawY=this.hall.camera.y
+      rawZoom=this.hall.camera.zoom
+    }
     const halfW = (SCENE_WIDTH * 0.5) / rawZoom
     const halfH = (SCENE_HEIGHT * 0.5) / rawZoom
     const maxCamY = mode === 'prologue' ? 778 - halfH : SCENE_HEIGHT - halfH
@@ -4209,11 +4211,13 @@ export class GalleryScene {
       }
     }
 
-    this.westAnimGfx.clear()
-    for (const pt of this.artworks.westShimmerPoints) {
-      const tw = 0.2 + 0.8 * (0.5 + 0.5 * Math.sin(this.timeSec * 3.1 + pt.phase))
-      this.westAnimGfx.rect(pt.x, pt.y, 1, 1).fill({ color: pt.color, alpha: tw * 0.8 })
+    this.westPaintings.visible=!!this.hall
+    const frame=this.hall ? Math.floor(this.hall.time*24) : -1
+    if(this.hall && frame!==this.westFrame){
+      this.artworks.west.draw(this.hall)
+      for(const art of this.westPaintings.children) art.texture.source.update()
     }
+    this.westFrame=frame
 
     this.eastAnimGfx.clear()
     for (const em of this.artworks.eastEmberPoints) {
@@ -4293,12 +4297,13 @@ export class GalleryScene {
       this.drawPrologueTreeAnimation(this.prologueElapsedSec, this.timeSec)
     }
 
+    this.field.hallFade=this.hall?.fade
     this.field.update(this.cameraX, hero, mode === 'explore' && this.cameraY < 280, this.patrolActive, dt)
     const inside = 1 - this.field.amount
     this.midVolumetricLightingLayer.alpha *= inside
     this.frontColorGradeLayer.alpha = inside
-    this.postLayer.alpha = inside
-    this.foregroundParallaxLayer.alpha = inside
+    this.postLayer.alpha = inside * (1 - .7 * (this.hall?.walk ?? 0))
+    this.foregroundParallaxLayer.alpha = inside * (1 - (this.hall?.walk ?? 0))
     this.backParticleLayer.alpha = inside
     this.frontParticleLayer.alpha = inside
     this.entranceGateContainer.alpha *= inside
